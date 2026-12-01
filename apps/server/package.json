@@ -12,13 +12,13 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@silver-guide/compiler": "workspace:*",
+    "@silver-guide/fixtures": "workspace:*",
     "@silver-guide/runtime": "workspace:*",
     "@silver-guide/schema": "workspace:*",
     "hono": "4.13.23"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "tsx": "4.23.15",
-    "@silver-guide/fixtures": "workspace:*"
+    "tsx": "4.23.15"
   }
 }

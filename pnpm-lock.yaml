@@ -26,6 +26,9 @@ importers:
       '@silver-guide/compiler':
         specifier: workspace:*
         version: link:../../packages/compiler
+      '@silver-guide/fixtures':
+        specifier: workspace:*
+        version: link:../../packages/fixtures
       '@silver-guide/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -36,9 +39,6 @@ importers:
         specifier: 4.13.23
         version: 4.13.23
     devDependencies:
-      '@silver-guide/fixtures':
-        specifier: workspace:*
-        version: link:../../packages/fixtures
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -73,6 +73,10 @@ importers:
       '@silver-guide/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@silver-guide/fixtures':
+        specifier: workspace:*
+        version: link:../fixtures
 
   packages/fixtures:
     dependencies:

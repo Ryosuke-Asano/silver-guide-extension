@@ -11,5 +11,8 @@
   },
   "dependencies": {
     "@silver-guide/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@silver-guide/fixtures": "workspace:*"
   }
 }
