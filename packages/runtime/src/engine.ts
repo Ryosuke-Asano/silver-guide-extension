@@ -1,0 +1,312 @@
+import type { AnswerValue, Field } from "@silver-guide/schema";
+import { nextField, pruneInapplicable } from "./evaluate.ts";
+import { normalizeInput } from "./format.ts";
+import * as msg from "./messages.ts";
+import {
+  TERMINAL_STATUSES,
+  type ActionEvent,
+  type Command,
+  type OutputIntent,
+  type PinnedGuide,
+  type RecordName,
+  type SessionEvent,
+  type SessionState,
+  type StepContext,
+  type StepResult,
+} from "./types.ts";
+
+export const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface StartOptions {
+  /** 本人の識別子とは切り離した内部ID。 */
+  sessionId: string;
+  now: number;
+  ttlMs?: number;
+}
+
+/**
+ * 有効な開始コードを受け取ったときに呼ぶ。この時点では同意前（L0ではない）。
+ */
+export function startSession(pinned: PinnedGuide, options: StartOptions): { state: SessionState; outputs: OutputIntent[] } {
+  const state: SessionState = {
+    sessionId: options.sessionId,
+    guideId: pinned.guide.guideId,
+    guideVersion: pinned.version,
+    contentHash: pinned.contentHash,
+    status: "awaiting_consent",
+    createdAt: options.now,
+    expiresAt: options.now + (options.ttlMs ?? DEFAULT_TTL_MS),
+    revision: 1,
+    answers: {},
+    currentFieldId: null,
+    pausedFrom: null,
+    confirmingStop: false,
+  };
+  return { state, outputs: [msg.intro(pinned, state)] };
+}
+
+/**
+ * 純粋な状態遷移。同じ pinned・state・event・ctx からは常に同じ結果になる。
+ * 時刻・ID・LLM・DB・LINE送信は呼び出し側が扱う。
+ */
+export function step(pinned: PinnedGuide, state: SessionState, event: SessionEvent, ctx: StepContext): StepResult {
+  if (
+    state.guideId !== pinned.guide.guideId ||
+    state.guideVersion !== pinned.version ||
+    state.contentHash !== pinned.contentHash
+  ) {
+    return result(state, [], "rejected", "guide_version_mismatch");
+  }
+  if (TERMINAL_STATUSES.includes(state.status)) {
+    return result(state, terminalPrompt(pinned, state), "rejected", `session_${state.status}`);
+  }
+  if (ctx.now >= state.expiresAt) {
+    const next = erase(bump(state), "expired");
+    return result(next, [record("expired"), msg.expired()], "applied", "expired");
+  }
+  if (event.type === "guide_revoked") {
+    const next = erase(bump(state), "blocked");
+    return result(next, [record("blocked"), msg.blocked(pinned)], "applied", "guide_revoked");
+  }
+  if (event.type === "text") return handleText(pinned, state, event.text);
+  if (event.revision !== state.revision) {
+    return result(state, [msg.stale(), ...prompt(pinned, state)], "ignored", "stale_revision");
+  }
+  return handleAction(pinned, state, event);
+}
+
+/** 今の状態で本人に見せる案内を作り直す（古いボタンへの応答や再開時に使う）。 */
+export function prompt(pinned: PinnedGuide, s: SessionState): OutputIntent[] {
+  if (s.confirmingStop) return [msg.stopConfirm(s)];
+  switch (s.status) {
+    case "awaiting_consent":
+      return [msg.intro(pinned, s)];
+    case "asking": {
+      const field = currentField(pinned, s);
+      return field ? [msg.question(pinned, s, field)] : [];
+    }
+    case "reviewing":
+      return [msg.review(pinned, s)];
+    case "completed":
+      return [msg.completed()];
+    case "paused":
+      return [msg.paused(s)];
+    default:
+      return terminalPrompt(pinned, s);
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent): StepResult {
+  if (s.confirmingStop && !(e.type === "command" && (e.command === "stop_confirm" || e.command === "stop_cancel"))) {
+    return result(s, prompt(pinned, s), "ignored", "confirming_stop");
+  }
+  switch (e.type) {
+    case "consent":
+      return handleConsent(pinned, s, e.choice);
+    case "answer": {
+      if (s.status !== "asking" || e.fieldId !== s.currentFieldId) {
+        return result(s, [msg.stale(), ...prompt(pinned, s)], "ignored", "not_current_question");
+      }
+      const field = currentField(pinned, s)!;
+      if (!isValidChoice(field, e.value)) return result(s, prompt(pinned, s), "rejected", "invalid_value");
+      return commitAnswer(pinned, s, field, e.value);
+    }
+    case "command":
+      return handleCommand(pinned, s, e.command);
+    case "review": {
+      if (s.status !== "reviewing") return result(s, prompt(pinned, s), "ignored", "not_reviewing");
+      const next = { ...bump(s), status: "completed" as const };
+      return result(next, [record("l1_completed"), msg.completed()], "applied", null);
+    }
+  }
+}
+
+function handleConsent(pinned: PinnedGuide, s: SessionState, choice: "start" | "later" | "stop"): StepResult {
+  if (s.status !== "awaiting_consent") return result(s, prompt(pinned, s), "ignored", "not_awaiting_consent");
+  switch (choice) {
+    case "start": {
+      const advanced = advance(pinned, bump(s));
+      return result(advanced.state, [record("l0_started"), ...advanced.outputs], "applied", null);
+    }
+    case "later": {
+      const next = { ...bump(s), status: "paused" as const, pausedFrom: s.status };
+      return result(next, [record("consent_later"), msg.paused(next)], "applied", null);
+    }
+    case "stop": {
+      const next = erase(bump(s), "cancelled");
+      return result(next, [record("consent_declined"), msg.declined()], "applied", null);
+    }
+  }
+}
+
+function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command): StepResult {
+  switch (command) {
+    case "later": {
+      if (s.status !== "asking" && s.status !== "reviewing" && s.status !== "awaiting_consent") {
+        return result(s, prompt(pinned, s), "ignored", "cannot_pause");
+      }
+      const next = { ...bump(s), status: "paused" as const, pausedFrom: s.status };
+      return result(next, [record("paused"), msg.paused(next)], "applied", null);
+    }
+    case "resume": {
+      if (s.status !== "paused" || s.pausedFrom === null) return result(s, prompt(pinned, s), "ignored", "not_paused");
+      const next = { ...bump(s), status: s.pausedFrom, pausedFrom: null };
+      return result(next, [record("resumed"), ...prompt(pinned, next)], "applied", null);
+    }
+    case "stop": {
+      if (Object.keys(s.answers).length === 0 && s.status === "awaiting_consent") {
+        const next = erase(bump(s), "cancelled");
+        return result(next, [record("consent_declined"), msg.declined()], "applied", null);
+      }
+      const next = { ...bump(s), confirmingStop: true };
+      return result(next, [msg.stopConfirm(next)], "applied", null);
+    }
+    case "stop_confirm": {
+      if (!s.confirmingStop) return result(s, prompt(pinned, s), "ignored", "not_confirming_stop");
+      const next = erase(bump(s), "cancelled");
+      return result(next, [record("cancelled"), msg.cancelled()], "applied", null);
+    }
+    case "stop_cancel": {
+      if (!s.confirmingStop) return result(s, prompt(pinned, s), "ignored", "not_confirming_stop");
+      const next = { ...bump(s), confirmingStop: false };
+      return result(next, prompt(pinned, next), "applied", null);
+    }
+  }
+}
+
+/** 文字で送られた操作語を、今の状態に合うボタン操作へ読み替える。 */
+function textToAction(s: SessionState, text: string): ActionEvent | null {
+  const rev = s.revision;
+  const word = WORDS[text];
+  if (!word) return null;
+  if (s.confirmingStop) {
+    if (word === "stop") return { type: "command", command: "stop_confirm", revision: rev };
+    if (word === "resume" || word === "no") return { type: "command", command: "stop_cancel", revision: rev };
+    return null;
+  }
+  switch (s.status) {
+    case "awaiting_consent":
+      if (word === "start" || word === "yes") return { type: "consent", choice: "start", revision: rev };
+      if (word === "later") return { type: "consent", choice: "later", revision: rev };
+      if (word === "stop") return { type: "consent", choice: "stop", revision: rev };
+      return null;
+    case "paused":
+      if (word === "resume" || word === "start") return { type: "command", command: "resume", revision: rev };
+      if (word === "stop") return { type: "command", command: "stop", revision: rev };
+      return null;
+    case "reviewing":
+      if (word === "yes") return { type: "review", answer: "ok", revision: rev };
+      break;
+    default:
+      break;
+  }
+  if (word === "later") return { type: "command", command: "later", revision: rev };
+  if (word === "stop") return { type: "command", command: "stop", revision: rev };
+  return null;
+}
+
+type Word = "start" | "later" | "stop" | "resume" | "yes" | "no";
+const WORDS: Readonly<Record<string, Word>> = {
+  始める: "start",
+  はじめる: "start",
+  あとで: "later",
+  後で: "later",
+  やめる: "stop",
+  止める: "stop",
+  中止: "stop",
+  続ける: "resume",
+  つづける: "resume",
+  再開: "resume",
+  はい: "yes",
+  いいえ: "no",
+};
+
+function handleText(pinned: PinnedGuide, s: SessionState, raw: string): StepResult {
+  const text = normalizeInput(raw);
+  const action = textToAction(s, text);
+  if (action) return handleAction(pinned, s, action);
+
+  if (s.status === "asking" && !s.confirmingStop) {
+    const field = currentField(pinned, s);
+    if (field) {
+      const value = matchChoiceText(field, text);
+      if (value !== null) return commitAnswer(pinned, s, field, value);
+    }
+  }
+  return result(s, [msg.notUnderstood(), ...prompt(pinned, s)], "ignored", "text_not_understood");
+}
+
+function matchChoiceText(field: Field, text: string): AnswerValue | null {
+  const input = field.input;
+  if (input.type === "choice") {
+    const hit = input.options.find((o) => normalizeInput(o.label) === text || o.value === text);
+    return hit ? hit.value : null;
+  }
+  if (input.type === "boolean") {
+    if (text === "はい") return true;
+    if (text === "いいえ") return false;
+  }
+  return null;
+}
+
+function isValidChoice(field: Field, value: AnswerValue): boolean {
+  const input = field.input;
+  if (input.type === "choice") return typeof value === "string" && input.options.some((o) => o.value === value);
+  if (input.type === "boolean") return typeof value === "boolean";
+  return false;
+}
+
+function commitAnswer(pinned: PinnedGuide, s: SessionState, field: Field, value: AnswerValue): StepResult {
+  const answers = pruneInapplicable(pinned.guide, { ...s.answers, [field.id]: { kind: "value", value } });
+  const advanced = advance(pinned, { ...bump(s), answers });
+  return result(advanced.state, advanced.outputs, "applied", null);
+}
+
+/** 次の質問へ進む。尋ねる項目がなければ最終確認へ。 */
+function advance(pinned: PinnedGuide, s: SessionState): { state: SessionState; outputs: OutputIntent[] } {
+  const field = nextField(pinned.guide, s.answers);
+  if (field) {
+    const next: SessionState = { ...s, status: "asking", currentFieldId: field.id };
+    return { state: next, outputs: [msg.question(pinned, next, field)] };
+  }
+  const next: SessionState = { ...s, status: "reviewing", currentFieldId: null };
+  return { state: next, outputs: [msg.review(pinned, next)] };
+}
+
+function currentField(pinned: PinnedGuide, s: SessionState): Field | null {
+  return pinned.guide.fields.find((f) => f.id === s.currentFieldId) ?? null;
+}
+
+function terminalPrompt(pinned: PinnedGuide, s: SessionState): OutputIntent[] {
+  switch (s.status) {
+    case "expired":
+      return [msg.expired()];
+    case "blocked":
+      return [msg.blocked(pinned)];
+    default:
+      return [msg.cancelled()];
+  }
+}
+
+const bump = (s: SessionState): SessionState => ({ ...s, revision: s.revision + 1 });
+
+/** 終了状態へ移し、回答を状態から消す（保存先からの削除は呼び出し側の責務）。 */
+const erase = (s: SessionState, status: "cancelled" | "expired" | "blocked"): SessionState => ({
+  ...s,
+  status,
+  answers: {},
+  currentFieldId: null,
+  pausedFrom: null,
+  confirmingStop: false,
+});
+
+const record = (name: RecordName): OutputIntent => ({ kind: "record", name });
+
+const result = (
+  state: SessionState,
+  outputs: OutputIntent[],
+  outcome: StepResult["outcome"],
+  reason: string | null,
+): StepResult => ({ state, outputs, outcome, reason });

@@ -1,0 +1,91 @@
+import type { AnswerValue, GuideDefinition } from "@silver-guide/schema";
+
+/** セッションが固定する承認済みガイドの版。 */
+export interface PinnedGuide {
+  guide: GuideDefinition;
+  version: number;
+  contentHash: string;
+}
+
+export type SessionStatus =
+  | "awaiting_consent"
+  | "asking"
+  | "reviewing"
+  | "completed"
+  | "paused"
+  | "cancelled"
+  | "blocked"
+  | "expired";
+
+/** これ以上イベントを受け付けない状態。 */
+export const TERMINAL_STATUSES: readonly SessionStatus[] = ["cancelled", "blocked", "expired"];
+
+export type AnswerRecord = { kind: "value"; value: AnswerValue };
+
+export interface SessionState {
+  sessionId: string;
+  guideId: string;
+  guideVersion: number;
+  contentHash: string;
+  status: SessionStatus;
+  /** epoch ms。期限は作成時刻から数え、保留しても延びない（D-01 初期案）。 */
+  createdAt: number;
+  expiresAt: number;
+  /** 受理した状態変化ごとに増える。ボタンはこの値を持ち、古いボタンを判別する。 */
+  revision: number;
+  /** 確定した回答。非該当になった回答は残さない。 */
+  answers: Readonly<Record<string, AnswerRecord>>;
+  currentFieldId: string | null;
+  pausedFrom: SessionStatus | null;
+  confirmingStop: boolean;
+}
+
+export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel";
+
+/** ボタン（postback）から届くイベント。revision で古いボタンを弾く。 */
+export type ActionEvent =
+  | { type: "consent"; choice: "start" | "later" | "stop"; revision: number }
+  | { type: "answer"; fieldId: string; value: AnswerValue; revision: number }
+  | { type: "command"; command: Command; revision: number }
+  | { type: "review"; answer: "ok"; revision: number };
+
+export type SessionEvent =
+  | ActionEvent
+  /** 本人が送った文字。 */
+  | { type: "text"; text: string }
+  /** 運営側がガイドを失効させた。 */
+  | { type: "guide_revoked" };
+
+export interface QuickReply {
+  label: string;
+  action: ActionEvent;
+}
+
+/** 計測・監査用の記録。回答本文や本人IDは含めない。 */
+export type RecordName =
+  | "l0_started"
+  | "consent_later"
+  | "consent_declined"
+  | "paused"
+  | "resumed"
+  | "cancelled"
+  | "expired"
+  | "blocked"
+  | "l1_completed";
+
+export type OutputIntent =
+  | { kind: "message"; text: string; quickReplies: QuickReply[] }
+  | { kind: "record"; name: RecordName };
+
+export interface StepResult {
+  state: SessionState;
+  outputs: OutputIntent[];
+  /** applied：状態が変わった／ignored：変化なし（古いボタン等）／rejected：受け付けない */
+  outcome: "applied" | "ignored" | "rejected";
+  reason: string | null;
+}
+
+export interface StepContext {
+  /** 現在時刻（epoch ms）。Runtime は時計を直接読まない。 */
+  now: number;
+}
