@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "web: ビルド",
+      "type": "shell",
+      "command": "corepack pnpm --filter @silver-guide/web build",
+      "problemMatcher": []
+    },
+    {
+      "label": "guide: 一覧",
+      "type": "shell",
+      "command": "corepack pnpm guide list",
+      "problemMatcher": []
+    },
+    {
+      "label": "guide: 内容を確認",
+      "type": "shell",
+      "command": "corepack pnpm guide review ${input:guideId} ${input:version}",
+      "problemMatcher": []
+    },
+    {
+      "label": "guide: 承認して公開",
+      "type": "shell",
+      "command": "corepack pnpm guide approve ${input:guideId} ${input:version} --by \"${input:approver}\"",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "guideId",
+      "type": "pickString",
+      "description": "ガイドID",
+      "options": ["dev_sakura_moving", "dev_sakura_certificate"]
+    },
+    { "id": "version", "type": "promptString", "description": "版番号", "default": "1" },
+    { "id": "approver", "type": "promptString", "description": "承認する担当者の名前" }
+  ]
+}
