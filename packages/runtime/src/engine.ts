@@ -1,6 +1,7 @@
 import type { AnswerValue, Field } from "@silver-guide/schema";
 import { answeredFields, nextField, pruneInapplicable, unresolvedRequired } from "./evaluate.ts";
 import { normalizeInput } from "./format.ts";
+import { buildFollowupList, buildMemo } from "./documents.ts";
 import { interpretBasic, validateCandidate, type InterpretationResult } from "./interpret.ts";
 import * as msg from "./messages.ts";
 import {
@@ -47,6 +48,9 @@ export function startSession(pinned: PinnedGuide, options: StartOptions): { stat
     confirmingStop: false,
     explainedTerms: [],
     helpShownFor: [],
+    memoVersion: 0,
+    followupVersion: 0,
+    l2SelfConfirmed: false,
   };
   return { state, outputs: [msg.intro(pinned, state)] };
 }
@@ -74,11 +78,11 @@ export function step(pinned: PinnedGuide, state: SessionState, event: SessionEve
     const next = erase(bump(state), "blocked");
     return result(next, [record("blocked"), msg.blocked(pinned)], "applied", "guide_revoked");
   }
-  if (event.type === "text") return handleText(pinned, state, event.text, event.interpretation ?? null);
+  if (event.type === "text") return handleText(pinned, state, event.text, event.interpretation ?? null, ctx.now);
   if (event.revision !== state.revision) {
     return result(state, [msg.stale(), ...prompt(pinned, state)], "ignored", "stale_revision");
   }
-  return handleAction(pinned, state, event);
+  return handleAction(pinned, state, event, ctx.now);
 }
 
 /** 今の状態で本人に見せる案内を作り直す（古いボタンへの応答や再開時に使う）。 */
@@ -108,7 +112,7 @@ export function prompt(pinned: PinnedGuide, s: SessionState): OutputIntent[] {
 
 // ---------------------------------------------------------------------------
 
-function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent): StepResult {
+function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent, now: number): StepResult {
   if (s.confirmingStop && !(e.type === "command" && (e.command === "stop_confirm" || e.command === "stop_cancel"))) {
     return result(s, prompt(pinned, s), "ignored", "confirming_stop");
   }
@@ -134,14 +138,28 @@ function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent): Ste
       return result(next, [msg.askAgain(), msg.question(pinned, next, field)], "applied", null);
     }
     case "command":
-      return handleCommand(pinned, s, e.command);
+      return handleCommand(pinned, s, e.command, now);
     case "review": {
       if (s.status !== "reviewing") return result(s, prompt(pinned, s), "ignored", "not_reviewing");
       if (unresolvedRequired(pinned.guide, s.answers).length > 0) {
         return result(s, prompt(pinned, s), "rejected", "unresolved_required");
       }
-      const next = { ...bump(s), status: "completed" as const };
-      return result(next, [record("l1_completed"), msg.completed(next)], "applied", null);
+      const memoVersion = s.memoVersion + 1;
+      const next: SessionState = { ...bump(s), status: "completed", memoVersion, l2SelfConfirmed: false };
+      const memo = buildMemo(pinned, next, now, memoVersion);
+      return result(
+        next,
+        [record("l1_completed"), { kind: "document", document: memo }, record("memo_generated"), msg.completed(next)],
+        "applied",
+        null,
+      );
+    }
+    case "saved": {
+      if (s.status !== "completed") return result(s, prompt(pinned, s), "ignored", "not_completed");
+      if (e.answer === "not_yet") return result(s, [msg.notYetSaved(s)], "ignored", "not_yet_saved");
+      if (s.l2SelfConfirmed) return result(s, prompt(pinned, s), "ignored", "already_confirmed");
+      const next: SessionState = { ...bump(s), l2SelfConfirmed: true };
+      return result(next, [record("l2_self_confirmed"), msg.completed(next)], "applied", null);
     }
     case "correct":
       return startCorrection(pinned, s, e.fieldId);
@@ -166,7 +184,7 @@ function handleConsent(pinned: PinnedGuide, s: SessionState, choice: "start" | "
   }
 }
 
-function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command): StepResult {
+function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command, now: number): StepResult {
   switch (command) {
     case "later": {
       if (!["asking", "confirming", "reviewing", "awaiting_consent"].includes(s.status)) {
@@ -200,6 +218,20 @@ function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command): 
     }
     case "back":
       return goBack(pinned, s);
+    case "followup": {
+      if (s.status !== "reviewing" || unresolvedRequired(pinned.guide, s.answers).length === 0) {
+        return result(s, prompt(pinned, s), "ignored", "nothing_to_follow_up");
+      }
+      const followupVersion = s.followupVersion + 1;
+      const next: SessionState = { ...bump(s), followupVersion };
+      const list = buildFollowupList(pinned, next, now, followupVersion);
+      return result(
+        next,
+        [{ kind: "document", document: list }, record("followup_list_generated"), msg.followupDelivered(next)],
+        "applied",
+        null,
+      );
+    }
     case "help": {
       const field = currentField(pinned, s);
       if ((s.status !== "asking" && s.status !== "confirming") || !field) {
@@ -255,9 +287,12 @@ function startCorrection(pinned: PinnedGuide, s: SessionState, fieldId: string):
     currentFieldId: fieldId,
     correctingFieldId: fieldId,
     pending: null,
+    l2SelfConfirmed: false,
   };
   const outputs: OutputIntent[] =
-    s.status === "completed" ? [record("completion_reopened"), msg.reopened()] : [];
+    s.status === "completed"
+      ? [record("completion_reopened"), ...(s.memoVersion > 0 ? [record("memo_invalidated")] : []), msg.reopened(s)]
+      : [];
   const asked = ask(pinned, next, target.field);
   return result(asked.state, [...outputs, ...asked.outputs], "applied", null);
 }
@@ -306,6 +341,8 @@ function textToAction(s: SessionState, text: string): ActionEvent | null {
     case "reviewing":
     case "completed":
       if (word === "yes" && s.status === "reviewing") return { type: "review", answer: "ok", revision: rev };
+      if (word === "saved" && s.status === "completed") return { type: "saved", answer: "saved", revision: rev };
+      if (word === "not_yet" && s.status === "completed") return { type: "saved", answer: "not_yet", revision: rev };
       if (word === "fix") return { type: "command", command: "fix_menu", revision: rev };
       break;
     default:
@@ -319,7 +356,7 @@ function textToAction(s: SessionState, text: string): ActionEvent | null {
   return null;
 }
 
-type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix" | "back" | "unknown" | "help";
+type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix" | "back" | "unknown" | "help" | "saved" | "not_yet";
 const WORDS: Readonly<Record<string, Word>> = {
   始める: "start",
   はじめる: "start",
@@ -340,6 +377,9 @@ const WORDS: Readonly<Record<string, Word>> = {
   分からない: "unknown",
   わかりません: "unknown",
   説明: "help",
+  保存した: "saved",
+  保存しました: "saved",
+  まだ: "not_yet",
   せつめい: "help",
   ヘルプ: "help",
   なおす: "fix",
@@ -350,10 +390,11 @@ function handleText(
   s: SessionState,
   raw: string,
   interpretation: InterpretationResult | null,
+  now: number,
 ): StepResult {
   const text = normalizeInput(raw);
   const action = textToAction(s, text);
-  if (action) return handleAction(pinned, s, action);
+  if (action) return handleAction(pinned, s, action, now);
 
   const field = currentField(pinned, s);
   if ((s.status === "asking" || s.status === "confirming") && !s.confirmingStop && field) {

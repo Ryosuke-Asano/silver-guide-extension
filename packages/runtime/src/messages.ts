@@ -185,8 +185,11 @@ export function fixMenu(pinned: PinnedGuide, s: SessionState): Message {
   );
 }
 
-export function reopened(): Message {
-  return message(["答えを直すので、確認をやり直します。"]);
+export function reopened(s: SessionState): Message {
+  return message([
+    "答えを直すので、確認をやり直します。",
+    s.memoVersion > 0 ? "前に作ったメモは古くなります。直したあと、新しいメモを作ります。" : "",
+  ]);
 }
 
 export function echo(field: Field, s: SessionState, value: AnswerValue): Message {
@@ -242,9 +245,14 @@ export function review(pinned: PinnedGuide, s: SessionState): Message {
         ...undetermined,
         "",
         "わからないことがあるため、準備はまだ完了できません。",
+        "確認が必要なことを、リストにして渡せます。",
         "答えがわかったら「直す」から入れられます。",
       ],
-      [qr("直す", { type: "command", command: "fix_menu", revision: rev }), ...commonReplies(s)],
+      [
+        qr("確認リストを受け取る", { type: "command", command: "followup", revision: rev }),
+        qr("直す", { type: "command", command: "fix_menu", revision: rev }),
+        ...commonReplies(s),
+      ],
     );
   }
   return message(
@@ -258,9 +266,47 @@ export function review(pinned: PinnedGuide, s: SessionState): Message {
 }
 
 export function completed(s: SessionState): Message {
+  const rev = s.revision;
+  if (s.l2SelfConfirmed) {
+    return message(
+      ["メモの保存、ありがとうございます。", "窓口で、このメモを見せてください。"],
+      [qr("直す", { type: "command", command: "fix_menu", revision: rev })],
+    );
+  }
   return message(
-    ["確認できました。ありがとうございました。"],
-    [qr("直す", { type: "command", command: "fix_menu", revision: s.revision })],
+    [
+      "窓口メモを作りました。上のメッセージです。",
+      "窓口で、このメモを見せてください。",
+      "画面の保存や、ご家族への転送もできます。",
+      "メモを保存できましたか？",
+    ],
+    [
+      qr("保存した", { type: "saved", answer: "saved", revision: rev }),
+      qr("まだ", { type: "saved", answer: "not_yet", revision: rev }),
+      qr("直す", { type: "command", command: "fix_menu", revision: rev }),
+    ],
+  );
+}
+
+export function notYetSaved(s: SessionState): Message {
+  return message(
+    ["急がなくて大丈夫です。", "メモはこのトークに残っています。", `この会話の答えは ${formatDateTimeJst(s.expiresAt)} に消えます。`],
+    [
+      qr("保存した", { type: "saved", answer: "saved", revision: s.revision }),
+      qr("直す", { type: "command", command: "fix_menu", revision: s.revision }),
+    ],
+  );
+}
+
+export function followupDelivered(s: SessionState): Message {
+  return message(
+    [
+      "確認が必要なことを、上のリストにまとめました。",
+      "準備は、まだ完了していません。",
+      "わかったら「直す」から答えを入れてください。",
+      `この会話の答えは ${formatDateTimeJst(s.expiresAt)} に消えます。`,
+    ],
+    [qr("直す", { type: "command", command: "fix_menu", revision: s.revision }), ...commonReplies(s)],
   );
 }
 

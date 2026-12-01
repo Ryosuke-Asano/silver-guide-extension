@@ -10,3 +10,4 @@ export * from "./types.ts";
 export { DEFAULT_TTL_MS, expectedField, prompt, startSession, step, type StartOptions } from "./engine.ts";
 export { interpretBasic, validateCandidate, type InterpretationResult, type Interpreter } from "./interpret.ts";
 export { formatDateTimeJst, formatIsoDate, formatValue } from "./format.ts";
+export { buildFollowupList, buildMemo, type SessionDocument } from "./documents.ts";

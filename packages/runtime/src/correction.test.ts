@@ -76,13 +76,13 @@ describe("correcting answers (SG-12)", () => {
     expect(d.state.status).toBe("completed");
     d.tap("直す");
     d.tap("届け出る人");
-    expect(d.records()).toEqual(["completion_reopened"]);
+    expect(d.records()).toEqual(["completion_reopened", "memo_invalidated"]);
     expect(d.state.status).toBe("asking");
     d.tap("本人");
     expect(d.state.status).toBe("reviewing");
     expect(d.records()).toEqual([]);
     d.tap("はい");
-    expect(d.records()).toEqual(["l1_completed"]);
+    expect(d.records()).toEqual(["l1_completed", "memo_generated"]);
   });
 
   it("goes back to the previous answered question, not just one index back", () => {

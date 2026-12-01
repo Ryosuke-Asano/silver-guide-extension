@@ -1,4 +1,5 @@
 import type { AnswerValue, GuideDefinition } from "@silver-guide/schema";
+import type { SessionDocument } from "./documents.ts";
 import type { InterpretationResult } from "./interpret.ts";
 
 /** セッションが固定する承認済みガイドの版。 */
@@ -50,9 +51,15 @@ export interface SessionState {
   explainedTerms: readonly string[];
   /** 「わからない」の前に補足説明を見せた項目ID。 */
   helpShownFor: readonly string[];
+  /** 最後に作った L2 メモの版（0 は未作成）。 */
+  memoVersion: number;
+  /** 最後に作った確認リストの版（0 は未作成）。 */
+  followupVersion: number;
+  /** 最新のメモについて、本人が「保存した」と答えたか（D-03）。 */
+  l2SelfConfirmed: boolean;
 }
 
-export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel" | "back" | "fix_menu" | "help" | "unknown" | "unknown_confirm";
+export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel" | "back" | "fix_menu" | "help" | "unknown" | "unknown_confirm" | "followup";
 
 /** ボタン（postback）から届くイベント。revision で古いボタンを弾く。 */
 export type ActionEvent =
@@ -62,7 +69,9 @@ export type ActionEvent =
   | { type: "command"; command: Command; revision: number }
   /** 回答済みの項目を選んで直す。 */
   | { type: "correct"; fieldId: string; revision: number }
-  | { type: "review"; answer: "ok"; revision: number };
+  | { type: "review"; answer: "ok"; revision: number }
+  /** メモを保存できたかの本人の申告（D-03）。 */
+  | { type: "saved"; answer: "saved" | "not_yet"; revision: number };
 
 export type SessionEvent =
   | ActionEvent
@@ -96,11 +105,18 @@ export type RecordName =
   | "completion_reopened"
   /** 本人が説明を求めた（援助要請の計測用）。 */
   | "help_requested"
-  | "answered_unknown";
+  | "answered_unknown"
+  | "memo_generated"
+  /** 訂正で既存のメモが古くなった。 */
+  | "memo_invalidated"
+  | "followup_list_generated"
+  /** 本人がメモを保存したと申告した。研究上の L2 は観察とGS照合も要る（D-03）。 */
+  | "l2_self_confirmed";
 
 export type OutputIntent =
   | { kind: "message"; text: string; quickReplies: QuickReply[] }
-  | { kind: "record"; name: RecordName };
+  | { kind: "record"; name: RecordName }
+  | { kind: "document"; document: SessionDocument };
 
 export interface StepResult {
   state: SessionState;

@@ -277,6 +277,6 @@ describe("version pinning and determinism", () => {
     expect(d.records()).toEqual([]);
     d.tap("はい");
     expect(d.state.status).toBe("completed");
-    expect(d.records()).toEqual(["l1_completed"]);
+    expect(d.records()).toEqual(["l1_completed", "memo_generated"]);
   });
 });
