@@ -12,7 +12,9 @@ export function SharePanel({ guide, shareUrl }: { guide: GuideSummary; shareUrl:
   const [notice, setNotice] = useState<string | null>(null);
   const text = buildShareText({ message, reason, plainTitle: guide.plainTitle, url: shareUrl });
 
-  useEffect(() => sendEvent("share_screen_viewed", guide.code), [guide.code]);
+  useEffect(() => {
+    sendEvent("share_screen_viewed", guide.code);
+  }, [guide.code]);
 
   const openLine = () => {
     sendEvent("line_share_opened", guide.code);

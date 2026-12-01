@@ -77,7 +77,9 @@ export function DevPreviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
-  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [bubbles]);
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [bubbles]);
 
   const send = async (event: SessionEvent, label: string) => {
     if (!sessionId || ended) return;
