@@ -93,6 +93,22 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  tools/playground:
+    dependencies:
+      '@silver-guide/fixtures':
+        specifier: workspace:*
+        version: link:../../packages/fixtures
+      '@silver-guide/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@silver-guide/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+    devDependencies:
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':

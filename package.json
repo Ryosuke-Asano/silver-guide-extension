@@ -11,7 +11,8 @@
     "dev:web": "pnpm --filter @silver-guide/web dev",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "play": "pnpm --filter @silver-guide/playground play"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

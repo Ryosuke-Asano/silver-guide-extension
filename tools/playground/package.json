@@ -1,0 +1,18 @@
+{
+  "name": "@silver-guide/playground",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "play": "tsx src/play.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@silver-guide/fixtures": "workspace:*",
+    "@silver-guide/runtime": "workspace:*",
+    "@silver-guide/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}
