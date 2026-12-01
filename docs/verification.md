@@ -36,6 +36,38 @@ $ git merge-base origin/master silver-guide-v4               # 出力なし・�
 
 CI（GitHub Actions）は push 前のため未実行。
 
-## SG-02〜SG-18
+## 段階1：会話の核
 
-すべて未実施。
+2026-12-02、対象コミット `23f15e9`（`feat/line-guide-mvp`）、Windows 11、Node.js 24.10.0、pnpm 10.34.9。
+
+| コマンド | 結果 |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | 成功 |
+| `pnpm typecheck` | 成功（7パッケージ） |
+| `pnpm test` | 成功（14ファイル・146件） |
+| `pnpm build` | 成功（web・server） |
+| `pnpm play moving` に入力を流し込んで手動確認 | 分岐・戻る・わからない・用語説明が表示された（開発用。LINE の検証ではない） |
+
+**試験の範囲**：自動試験はすべて fixture 試験です。対象は、手書きの架空ガイド2件（`packages/fixtures`、架空の「さくら市」）と、規則ベースの解釈器です。実在の行政ページ、実 LLM、実 LINE、DB は使っていません。
+
+段階1の完了条件「分岐・不明・本人確認・訂正のテストが通る」は、上記の範囲で満たしています。
+
+### 要件ごとの状況（段階1で触れた部分）
+
+| SG | 区分 | 状態 | 証拠・範囲 | 残り |
+| --- | --- | --- | --- | --- |
+| SG-03 | 自動試験（fixture） | 合格（静的検査部分） | `packages/schema/src/validate.test.ts`：参照切れ・前方参照・循環・型不一致・原文にない引用・用語参照・必須の未解決・架空/実在の取り違え | Compiler・実LLM・GS照合は段階4 |
+| SG-05 | 自動試験（fixture） | 合格（Runtime部分） | `engine.test.ts`：別の版・ハッシュでのイベントを拒否。失効で `blocked`、新規メモなし | 版の承認・公開APIは段階2 |
+| SG-11 | 自動試験（fixture） | 合格 | `condition.test.ts`（3値の真理値表、型の非変換）、`engine.test.ts`（同一入力で同一結果、入力状態を変更しない） | — |
+| SG-12 | 自動試験（fixture） | 合格（Runtime） | `correction.test.ts`・`documents.test.ts`：代理人→本人で氏名・委任状を除外、本人→代理人で再入力、完了後の訂正で完了を取り消し、メモの版を更新 | E2E は段階2 |
+| SG-13 | 自動試験（fixture） | 合格（固定出力） | `interpret.test.ts`・`free-text.test.ts`：候補の型検査、復唱後に確定、曖昧な候補は選択、推測しない、外部解釈器の不正値を拒否 | 実LLMの評価は段階4 |
+| SG-14 | 自動試験（fixture） | 合格（Runtime） | 一問一答、進捗の目安（分岐で更新）、戻る、わからない、説明、あとで（期限は延びない）、やめる（確認つき） | 実機での読みやすさ・文言40字目標の確認は未実施 |
+| SG-15 | 自動試験（fixture） | 合格（メモ内容） | `documents.test.ts`：確認済みの回答・該当書類・次の行動・出典・版・作成時刻。非該当の回答を含めない。「申請済み」等の表記なし | GS との正確性比較、LIFF・実機での取得は未実施 |
+| SG-16 | 自動試験（fixture） | 合格（期限判定） | 作成から24時間で `expired`、回答を状態から消去、期限後・中止後は再開不可 | 保存先からの削除・監査ログは段階3・5 |
+| SG-18 | 自動試験（fixture） | 合格（記録の種類） | L0 は「始める」でのみ記録。L1、`memo_generated`、`l2_self_confirmed`（D-03）、`followup_list_generated`（D-06）を別々に記録 | 永続化・集計は段階3以降 |
+
+試験が出す記録（`kind: "record"`）は、状態が変わらない操作（説明の表示など、`outcome: "ignored"`）でも出力されることがあります。保存する側は outcome にかかわらず記録を扱う必要があります。
+
+## その他の SG 要件
+
+SG-02、SG-04、SG-06〜SG-10、SG-17 は未実施です。

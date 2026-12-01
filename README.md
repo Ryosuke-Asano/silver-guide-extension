@@ -13,7 +13,13 @@
 
 ## 実装状況
 
-段階0（土台）まで。ワークスペース・CI・`/health` だけのサーバー・空のWeb画面があり、製品機能はまだありません。要件ごとの状況は [docs/verification.md](docs/verification.md) に記録します。
+段階1（会話の核）まで。
+
+- スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
+- 動作は、開発用の架空ガイド2件と自動試験・ターミナルのシミュレーターで確かめています。
+- Web 画面、LINE 接続、DB、Compiler はまだありません。
+
+要件ごとの状況は [docs/verification.md](docs/verification.md) に記録しています。
 
 ## セットアップ
 
@@ -33,6 +39,7 @@ pnpm install --frozen-lockfile
 | `pnpm build` | Web（Vite）とサーバー（esbuild）のビルド |
 | `pnpm dev:server` | Hono サーバーを `http://localhost:8787` で起動（`PORT` で変更可） |
 | `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
+| `pnpm play [moving\|certificate]` | 架空ガイドの会話をターミナルで試す。番号でボタン、それ以外は文字として送る（開発用。LINE の検証ではない） |
 
 E2E（`pnpm test:e2e`、Playwright）は段階2で追加します。
 
@@ -45,6 +52,8 @@ E2E（`pnpm test:e2e`、Playwright）は段階2で追加します。
 | `packages/schema` | 共通スキーマ（IR）、閉じた条件DSL |
 | `packages/runtime` | 決定論的な会話Runtime |
 | `packages/compiler` | 行政ページからの候補スキーマ生成 |
+| `packages/fixtures` | 開発用の架空ガイド2件（フォーム型・説明文型）と架空の原文 |
+| `tools/playground` | ターミナルの会話シミュレーター |
 
 `packages/*` は HTTP・LINE・DB に依存しません（依存関係をテストで検査しています）。
 
