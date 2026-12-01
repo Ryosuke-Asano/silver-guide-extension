@@ -1,4 +1,5 @@
 import type { AnswerValue, GuideDefinition } from "@silver-guide/schema";
+import type { InterpretationResult } from "./interpret.ts";
 
 /** セッションが固定する承認済みガイドの版。 */
 export interface PinnedGuide {
@@ -10,6 +11,8 @@ export interface PinnedGuide {
 export type SessionStatus =
   | "awaiting_consent"
   | "asking"
+  /** 自由文の解釈候補を復唱し、本人の確認を待っている */
+  | "confirming"
   | "reviewing"
   | "completed"
   | "paused"
@@ -36,6 +39,8 @@ export interface SessionState {
   /** 確定した回答。非該当になった回答は残さない。 */
   answers: Readonly<Record<string, AnswerRecord>>;
   currentFieldId: string | null;
+  /** 復唱中の未確定の値。確定済みの回答とは分けて持つ。 */
+  pending: { fieldId: string; value: AnswerValue } | null;
   pausedFrom: SessionStatus | null;
   confirmingStop: boolean;
 }
@@ -46,13 +51,19 @@ export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cance
 export type ActionEvent =
   | { type: "consent"; choice: "start" | "later" | "stop"; revision: number }
   | { type: "answer"; fieldId: string; value: AnswerValue; revision: number }
+  | { type: "confirm"; answer: "yes" | "no"; revision: number }
   | { type: "command"; command: Command; revision: number }
   | { type: "review"; answer: "ok"; revision: number };
 
 export type SessionEvent =
   | ActionEvent
   /** 本人が送った文字。 */
-  | { type: "text"; text: string }
+  | {
+      type: "text";
+      text: string;
+      /** 呼び出し側の解釈器（LLM 等）の結果。なければ規則ベースの解釈器を使う。 */
+      interpretation?: InterpretationResult;
+    }
   /** 運営側がガイドを失効させた。 */
   | { type: "guide_revoked" };
 

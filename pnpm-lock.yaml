@@ -82,6 +82,10 @@ importers:
       '@silver-guide/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
+      '@silver-guide/fixtures':
+        specifier: workspace:*
+        version: link:../fixtures
 
   packages/schema:
     dependencies:

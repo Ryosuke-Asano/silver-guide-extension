@@ -7,5 +7,6 @@ import { SCHEMA_VERSION } from "@silver-guide/schema";
 export const SUPPORTED_SCHEMA_VERSION: typeof SCHEMA_VERSION = SCHEMA_VERSION;
 
 export * from "./types.ts";
-export { DEFAULT_TTL_MS, prompt, startSession, step, type StartOptions } from "./engine.ts";
+export { DEFAULT_TTL_MS, expectedField, prompt, startSession, step, type StartOptions } from "./engine.ts";
+export { interpretBasic, validateCandidate, type InterpretationResult, type Interpreter } from "./interpret.ts";
 export { formatDateTimeJst, formatIsoDate, formatValue } from "./format.ts";

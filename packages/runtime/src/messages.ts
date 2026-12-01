@@ -1,4 +1,4 @@
-import type { Field } from "@silver-guide/schema";
+import type { AnswerValue, Field } from "@silver-guide/schema";
 import { answeredFields, remainingRange } from "./evaluate.ts";
 import { formatDateTimeJst, formatIsoDate, formatValue, truncateLabel } from "./format.ts";
 import type { ActionEvent, OutputIntent, PinnedGuide, QuickReply, SessionState } from "./types.ts";
@@ -76,8 +76,56 @@ export function answerReplies(field: Field, s: SessionState): QuickReply[] {
   }
 }
 
+export function inputHint(field: Field): string {
+  const input = field.input;
+  switch (input.type) {
+    case "date":
+      return "例：2026年12月20日 のように送ってください。";
+    case "number":
+      return `数字で送ってください（${input.min}〜${input.max}${input.unit}）。`;
+    case "text":
+      return "文字で送ってください。";
+    default:
+      return "";
+  }
+}
+
 export function question(pinned: PinnedGuide, s: SessionState, field: Field): Message {
-  return message([progressLine(pinned, s), field.question], [...answerReplies(field, s), ...commonReplies(s)]);
+  return message(
+    [progressLine(pinned, s), field.question, inputHint(field)],
+    [...answerReplies(field, s), ...commonReplies(s)],
+  );
+}
+
+export function echo(field: Field, s: SessionState, value: AnswerValue): Message {
+  return message(
+    [`「${formatValue(field, value)}」でよいですか？`],
+    [
+      qr("はい", { type: "confirm", answer: "yes", revision: s.revision }),
+      qr("直す", { type: "confirm", answer: "no", revision: s.revision }),
+      ...commonReplies(s),
+    ],
+  );
+}
+
+export function chooseCandidate(field: Field, s: SessionState, candidates: AnswerValue[]): Message {
+  return message(
+    ["どれですか？", "違うときは、もう一度送ってください。"],
+    [
+      ...candidates.map((v) =>
+        qr(formatValue(field, v), { type: "answer", fieldId: field.id, value: v, revision: s.revision }),
+      ),
+      ...commonReplies(s),
+    ],
+  );
+}
+
+export function retry(field: Field): Message {
+  return message(["すみません、うまく読み取れませんでした。", inputHint(field)]);
+}
+
+export function askAgain(): Message {
+  return message(["わかりました。もう一度教えてください。"]);
 }
 
 export function reviewLines(pinned: PinnedGuide, s: SessionState): string[] {

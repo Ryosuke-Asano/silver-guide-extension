@@ -1,6 +1,7 @@
 import type { AnswerValue, Field } from "@silver-guide/schema";
 import { nextField, pruneInapplicable } from "./evaluate.ts";
 import { normalizeInput } from "./format.ts";
+import { interpretBasic, validateCandidate, type InterpretationResult } from "./interpret.ts";
 import * as msg from "./messages.ts";
 import {
   TERMINAL_STATUSES,
@@ -39,6 +40,7 @@ export function startSession(pinned: PinnedGuide, options: StartOptions): { stat
     revision: 1,
     answers: {},
     currentFieldId: null,
+    pending: null,
     pausedFrom: null,
     confirmingStop: false,
   };
@@ -68,7 +70,7 @@ export function step(pinned: PinnedGuide, state: SessionState, event: SessionEve
     const next = erase(bump(state), "blocked");
     return result(next, [record("blocked"), msg.blocked(pinned)], "applied", "guide_revoked");
   }
-  if (event.type === "text") return handleText(pinned, state, event.text);
+  if (event.type === "text") return handleText(pinned, state, event.text, event.interpretation ?? null);
   if (event.revision !== state.revision) {
     return result(state, [msg.stale(), ...prompt(pinned, state)], "ignored", "stale_revision");
   }
@@ -84,6 +86,10 @@ export function prompt(pinned: PinnedGuide, s: SessionState): OutputIntent[] {
     case "asking": {
       const field = currentField(pinned, s);
       return field ? [msg.question(pinned, s, field)] : [];
+    }
+    case "confirming": {
+      const field = currentField(pinned, s);
+      return field && s.pending ? [msg.echo(field, s, s.pending.value)] : [];
     }
     case "reviewing":
       return [msg.review(pinned, s)];
@@ -106,12 +112,22 @@ function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent): Ste
     case "consent":
       return handleConsent(pinned, s, e.choice);
     case "answer": {
-      if (s.status !== "asking" || e.fieldId !== s.currentFieldId) {
+      if ((s.status !== "asking" && s.status !== "confirming") || e.fieldId !== s.currentFieldId) {
         return result(s, [msg.stale(), ...prompt(pinned, s)], "ignored", "not_current_question");
       }
       const field = currentField(pinned, s)!;
-      if (!isValidChoice(field, e.value)) return result(s, prompt(pinned, s), "rejected", "invalid_value");
-      return commitAnswer(pinned, s, field, e.value);
+      const value = validateCandidate(field, e.value);
+      if (value === null) return result(s, prompt(pinned, s), "rejected", "invalid_value");
+      return commitAnswer(pinned, s, field, value);
+    }
+    case "confirm": {
+      const field = currentField(pinned, s);
+      if (s.status !== "confirming" || !s.pending || !field) {
+        return result(s, prompt(pinned, s), "ignored", "nothing_to_confirm");
+      }
+      if (e.answer === "yes") return commitAnswer(pinned, s, field, s.pending.value);
+      const next: SessionState = { ...bump(s), status: "asking", pending: null };
+      return result(next, [msg.askAgain(), msg.question(pinned, next, field)], "applied", null);
     }
     case "command":
       return handleCommand(pinned, s, e.command);
@@ -144,7 +160,7 @@ function handleConsent(pinned: PinnedGuide, s: SessionState, choice: "start" | "
 function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command): StepResult {
   switch (command) {
     case "later": {
-      if (s.status !== "asking" && s.status !== "reviewing" && s.status !== "awaiting_consent") {
+      if (!["asking", "confirming", "reviewing", "awaiting_consent"].includes(s.status)) {
         return result(s, prompt(pinned, s), "ignored", "cannot_pause");
       }
       const next = { ...bump(s), status: "paused" as const, pausedFrom: s.status };
@@ -196,6 +212,10 @@ function textToAction(s: SessionState, text: string): ActionEvent | null {
       if (word === "resume" || word === "start") return { type: "command", command: "resume", revision: rev };
       if (word === "stop") return { type: "command", command: "stop", revision: rev };
       return null;
+    case "confirming":
+      if (word === "yes") return { type: "confirm", answer: "yes", revision: rev };
+      if (word === "no" || word === "fix") return { type: "confirm", answer: "no", revision: rev };
+      break;
     case "reviewing":
       if (word === "yes") return { type: "review", answer: "ok", revision: rev };
       break;
@@ -207,7 +227,7 @@ function textToAction(s: SessionState, text: string): ActionEvent | null {
   return null;
 }
 
-type Word = "start" | "later" | "stop" | "resume" | "yes" | "no";
+type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix";
 const WORDS: Readonly<Record<string, Word>> = {
   始める: "start",
   はじめる: "start",
@@ -221,21 +241,68 @@ const WORDS: Readonly<Record<string, Word>> = {
   再開: "resume",
   はい: "yes",
   いいえ: "no",
+  直す: "fix",
+  なおす: "fix",
 };
 
-function handleText(pinned: PinnedGuide, s: SessionState, raw: string): StepResult {
+function handleText(
+  pinned: PinnedGuide,
+  s: SessionState,
+  raw: string,
+  interpretation: InterpretationResult | null,
+): StepResult {
   const text = normalizeInput(raw);
   const action = textToAction(s, text);
   if (action) return handleAction(pinned, s, action);
 
-  if (s.status === "asking" && !s.confirmingStop) {
-    const field = currentField(pinned, s);
-    if (field) {
+  const field = currentField(pinned, s);
+  if ((s.status === "asking" || s.status === "confirming") && !s.confirmingStop && field) {
+    if (field.input.type === "choice" || field.input.type === "boolean") {
       const value = matchChoiceText(field, text);
       if (value !== null) return commitAnswer(pinned, s, field, value);
+    } else {
+      return handleInterpretation(pinned, s, field, interpretation ?? interpretBasic(field, text));
     }
   }
   return result(s, [msg.notUnderstood(), ...prompt(pinned, s)], "ignored", "text_not_understood");
+}
+
+/** 解釈候補は型検査し、復唱して本人の確認を待つ。推測で確定しない。 */
+function handleInterpretation(
+  pinned: PinnedGuide,
+  s: SessionState,
+  field: Field,
+  interpretation: InterpretationResult,
+): StepResult {
+  const candidates =
+    interpretation.kind === "candidate"
+      ? [interpretation.value]
+      : interpretation.kind === "ambiguous"
+        ? interpretation.candidates
+        : [];
+  const valid = [
+    ...new Set(candidates.map((c) => validateCandidate(field, c)).filter((c): c is AnswerValue => c !== null)),
+  ];
+
+  if (valid.length === 0) {
+    if (s.status === "confirming") {
+      const next: SessionState = { ...bump(s), status: "asking", pending: null };
+      return result(next, [msg.retry(field), msg.question(pinned, next, field)], "applied", "interpretation_failed");
+    }
+    return result(s, [msg.retry(field), msg.question(pinned, s, field)], "ignored", "interpretation_failed");
+  }
+  if (valid.length > 1) {
+    const next: SessionState = { ...bump(s), status: "asking", pending: null };
+    return result(next, [msg.chooseCandidate(field, next, valid)], "applied", "ambiguous");
+  }
+  const value = valid[0]!;
+  const next: SessionState = { ...bump(s), status: "confirming", pending: { fieldId: field.id, value } };
+  return result(next, [msg.echo(field, next, value)], "applied", null);
+}
+
+/** 自由文を受け付ける項目（今の質問）。呼び出し側はこれを見て LLM 解釈を行う。 */
+export function expectedField(pinned: PinnedGuide, s: SessionState): Field | null {
+  return s.status === "asking" || s.status === "confirming" ? currentField(pinned, s) : null;
 }
 
 function matchChoiceText(field: Field, text: string): AnswerValue | null {
@@ -251,16 +318,9 @@ function matchChoiceText(field: Field, text: string): AnswerValue | null {
   return null;
 }
 
-function isValidChoice(field: Field, value: AnswerValue): boolean {
-  const input = field.input;
-  if (input.type === "choice") return typeof value === "string" && input.options.some((o) => o.value === value);
-  if (input.type === "boolean") return typeof value === "boolean";
-  return false;
-}
-
 function commitAnswer(pinned: PinnedGuide, s: SessionState, field: Field, value: AnswerValue): StepResult {
   const answers = pruneInapplicable(pinned.guide, { ...s.answers, [field.id]: { kind: "value", value } });
-  const advanced = advance(pinned, { ...bump(s), answers });
+  const advanced = advance(pinned, { ...bump(s), answers, pending: null });
   return result(advanced.state, advanced.outputs, "applied", null);
 }
 
@@ -268,7 +328,7 @@ function commitAnswer(pinned: PinnedGuide, s: SessionState, field: Field, value:
 function advance(pinned: PinnedGuide, s: SessionState): { state: SessionState; outputs: OutputIntent[] } {
   const field = nextField(pinned.guide, s.answers);
   if (field) {
-    const next: SessionState = { ...s, status: "asking", currentFieldId: field.id };
+    const next: SessionState = { ...s, status: "asking", currentFieldId: field.id, pending: null };
     return { state: next, outputs: [msg.question(pinned, next, field)] };
   }
   const next: SessionState = { ...s, status: "reviewing", currentFieldId: null };
@@ -298,6 +358,7 @@ const erase = (s: SessionState, status: "cancelled" | "expired" | "blocked"): Se
   status,
   answers: {},
   currentFieldId: null,
+  pending: null,
   pausedFrom: null,
   confirmingStop: false,
 });
