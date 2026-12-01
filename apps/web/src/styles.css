@@ -1,0 +1,193 @@
+:root {
+  color-scheme: light;
+  --fg: #1a1a1a;
+  --muted: #555;
+  --line: #d8d8d8;
+  --bg: #fafaf7;
+  --card: #fff;
+  --primary: #1f5fbf;
+  --line-green: #06c755;
+  --warn: #fff4d6;
+  --warn-line: #e0b000;
+  --error: #b3261e;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+.page {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+
+.brand {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+h1 {
+  font-size: 1.6rem;
+  line-height: 1.4;
+  margin: 0.2em 0 0.4em;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 0.6em 0 0.3em;
+}
+
+.lead,
+.muted,
+.hint {
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 0.9rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 20px;
+}
+
+label,
+.label {
+  display: block;
+  font-weight: 700;
+  margin: 12px 0 4px;
+}
+
+input,
+textarea {
+  width: 100%;
+  font: inherit;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+input:focus,
+textarea:focus,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 10px;
+  border: 2px solid var(--primary);
+  background: #fff;
+  color: var(--primary);
+  cursor: pointer;
+  min-height: 48px;
+}
+
+button.primary {
+  background: var(--primary);
+  color: #fff;
+  margin-top: 12px;
+}
+
+button.line {
+  background: var(--line-green);
+  border-color: var(--line-green);
+}
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  min-height: auto;
+  text-decoration: underline;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.actions button.primary {
+  margin-top: 0;
+}
+
+.status {
+  display: inline-block;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eef2f8;
+  margin: 0;
+}
+
+.status-available {
+  background: #e3f5e8;
+}
+
+.status-unsupported,
+.status-failed,
+.status-withdrawn {
+  background: #fbe9e7;
+}
+
+.fictional {
+  background: var(--warn);
+  border: 2px solid var(--warn-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-weight: 700;
+}
+
+.preview {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font: inherit;
+  background: #f4f4f0;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 0;
+}
+
+.error {
+  color: var(--error);
+  font-weight: 700;
+}
+
+.notice {
+  background: #e3f5e8;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+a {
+  color: #0b57d0;
+  word-break: break-all;
+}
