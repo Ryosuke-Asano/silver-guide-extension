@@ -5,3 +5,4 @@ export const SCHEMA_VERSION = 1 as const;
 
 export * from "./ids.ts";
 export * from "./condition.ts";
+export * from "./guide.ts";
