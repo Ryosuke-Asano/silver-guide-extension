@@ -41,11 +41,13 @@ export interface SessionState {
   currentFieldId: string | null;
   /** 復唱中の未確定の値。確定済みの回答とは分けて持つ。 */
   pending: { fieldId: string; value: AnswerValue } | null;
+  /** 訂正のために聞き直している項目。 */
+  correctingFieldId: string | null;
   pausedFrom: SessionStatus | null;
   confirmingStop: boolean;
 }
 
-export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel";
+export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel" | "back" | "fix_menu";
 
 /** ボタン（postback）から届くイベント。revision で古いボタンを弾く。 */
 export type ActionEvent =
@@ -53,6 +55,8 @@ export type ActionEvent =
   | { type: "answer"; fieldId: string; value: AnswerValue; revision: number }
   | { type: "confirm"; answer: "yes" | "no"; revision: number }
   | { type: "command"; command: Command; revision: number }
+  /** 回答済みの項目を選んで直す。 */
+  | { type: "correct"; fieldId: string; revision: number }
   | { type: "review"; answer: "ok"; revision: number };
 
 export type SessionEvent =
@@ -82,7 +86,9 @@ export type RecordName =
   | "cancelled"
   | "expired"
   | "blocked"
-  | "l1_completed";
+  | "l1_completed"
+  /** 完了後に訂正が始まり、完了状態を取り消した。 */
+  | "completion_reopened";
 
 export type OutputIntent =
   | { kind: "message"; text: string; quickReplies: QuickReply[] }

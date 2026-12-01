@@ -51,9 +51,10 @@ export function progressLine(pinned: PinnedGuide, s: SessionState): string {
   return `あと${min}〜${max}問ほどです。`;
 }
 
-/** 質問に共通して付けるボタン（あとで・やめる）。 */
-export function commonReplies(s: SessionState): QuickReply[] {
+/** 質問に共通して付けるボタン（戻る・あとで・やめる）。 */
+export function commonReplies(s: SessionState, options: { back?: boolean } = {}): QuickReply[] {
   return [
+    ...(options.back ? [qr("戻る", { type: "command", command: "back", revision: s.revision })] : []),
     qr("あとで", { type: "command", command: "later", revision: s.revision }),
     qr("やめる", { type: "command", command: "stop", revision: s.revision }),
   ];
@@ -91,10 +92,40 @@ export function inputHint(field: Field): string {
 }
 
 export function question(pinned: PinnedGuide, s: SessionState, field: Field): Message {
+  const correcting = s.correctingFieldId === field.id;
+  const current = s.answers[field.id];
   return message(
-    [progressLine(pinned, s), field.question, inputHint(field)],
-    [...answerReplies(field, s), ...commonReplies(s)],
+    [
+      correcting ? `「${field.label}」を直します。` : progressLine(pinned, s),
+      field.question,
+      correcting && current ? `今の答え：${formatValue(field, current.value)}` : "",
+      inputHint(field),
+    ],
+    [...answerReplies(field, s), ...commonReplies(s, { back: hasPreviousAnswer(pinned, s, field) })],
   );
+}
+
+/** 今の質問より前に、回答済みで適用対象の項目があるか。 */
+export function hasPreviousAnswer(pinned: PinnedGuide, s: SessionState, field: Field): boolean {
+  const index = pinned.guide.fields.findIndex((f) => f.id === field.id);
+  return answeredFields(pinned.guide, s.answers).some(
+    ({ field: f }) => pinned.guide.fields.findIndex((g) => g.id === f.id) < index,
+  );
+}
+
+export function fixMenu(pinned: PinnedGuide, s: SessionState): Message {
+  const items = answeredFields(pinned.guide, s.answers).slice(0, 12);
+  return message(
+    ["どれを直しますか？"],
+    [
+      ...items.map(({ field }) => qr(field.label, { type: "correct", fieldId: field.id, revision: s.revision })),
+      qr("あとで", { type: "command", command: "later", revision: s.revision }),
+    ],
+  );
+}
+
+export function reopened(): Message {
+  return message(["答えを直すので、確認をやり直します。"]);
 }
 
 export function echo(field: Field, s: SessionState, value: AnswerValue): Message {
@@ -137,12 +168,19 @@ export function reviewLines(pinned: PinnedGuide, s: SessionState): string[] {
 export function review(pinned: PinnedGuide, s: SessionState): Message {
   return message(
     ["ここまでの答えです。", ...reviewLines(pinned, s), "", "この内容でよいですか？"],
-    [qr("はい", { type: "review", answer: "ok", revision: s.revision }), ...commonReplies(s)],
+    [
+      qr("はい", { type: "review", answer: "ok", revision: s.revision }),
+      qr("直す", { type: "command", command: "fix_menu", revision: s.revision }),
+      ...commonReplies(s),
+    ],
   );
 }
 
-export function completed(): Message {
-  return message(["確認できました。ありがとうございました。"]);
+export function completed(s: SessionState): Message {
+  return message(
+    ["確認できました。ありがとうございました。"],
+    [qr("直す", { type: "command", command: "fix_menu", revision: s.revision })],
+  );
 }
 
 export function paused(s: SessionState): Message {

@@ -1,5 +1,5 @@
 import type { AnswerValue, Field } from "@silver-guide/schema";
-import { nextField, pruneInapplicable } from "./evaluate.ts";
+import { answeredFields, nextField, pruneInapplicable } from "./evaluate.ts";
 import { normalizeInput } from "./format.ts";
 import { interpretBasic, validateCandidate, type InterpretationResult } from "./interpret.ts";
 import * as msg from "./messages.ts";
@@ -41,6 +41,7 @@ export function startSession(pinned: PinnedGuide, options: StartOptions): { stat
     answers: {},
     currentFieldId: null,
     pending: null,
+    correctingFieldId: null,
     pausedFrom: null,
     confirmingStop: false,
   };
@@ -94,7 +95,7 @@ export function prompt(pinned: PinnedGuide, s: SessionState): OutputIntent[] {
     case "reviewing":
       return [msg.review(pinned, s)];
     case "completed":
-      return [msg.completed()];
+      return [msg.completed(s)];
     case "paused":
       return [msg.paused(s)];
     default:
@@ -134,8 +135,10 @@ function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent): Ste
     case "review": {
       if (s.status !== "reviewing") return result(s, prompt(pinned, s), "ignored", "not_reviewing");
       const next = { ...bump(s), status: "completed" as const };
-      return result(next, [record("l1_completed"), msg.completed()], "applied", null);
+      return result(next, [record("l1_completed"), msg.completed(next)], "applied", null);
     }
+    case "correct":
+      return startCorrection(pinned, s, e.fieldId);
   }
 }
 
@@ -189,7 +192,54 @@ function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command): 
       const next = { ...bump(s), confirmingStop: false };
       return result(next, prompt(pinned, next), "applied", null);
     }
+    case "back":
+      return goBack(pinned, s);
+    case "fix_menu": {
+      if (s.status !== "reviewing" && s.status !== "completed") {
+        return result(s, prompt(pinned, s), "ignored", "nothing_to_fix");
+      }
+      return result(s, [msg.fixMenu(pinned, s)], "ignored", "fix_menu_shown");
+    }
   }
+}
+
+/**
+ * 回答済みの項目を聞き直す。完了後の訂正では完了状態を取り消し、最終確認をやり直させる。
+ * 新しい回答が確定すると、依存する回答・必要書類・完了状態を再評価する（commitAnswer）。
+ */
+function startCorrection(pinned: PinnedGuide, s: SessionState, fieldId: string): StepResult {
+  if (!["asking", "confirming", "reviewing", "completed"].includes(s.status)) {
+    return result(s, prompt(pinned, s), "ignored", "cannot_correct_now");
+  }
+  const target = answeredFields(pinned.guide, s.answers).find(({ field }) => field.id === fieldId);
+  if (!target) return result(s, prompt(pinned, s), "rejected", "not_an_answered_field");
+  const next: SessionState = {
+    ...bump(s),
+    status: "asking",
+    currentFieldId: fieldId,
+    correctingFieldId: fieldId,
+    pending: null,
+  };
+  const outputs: OutputIntent[] =
+    s.status === "completed" ? [record("completion_reopened"), msg.reopened()] : [];
+  return result(next, [...outputs, msg.question(pinned, next, target.field)], "applied", null);
+}
+
+/** 「戻る」：一つ前の回答済み項目を聞き直す。復唱中なら候補を捨てて聞き直す。 */
+function goBack(pinned: PinnedGuide, s: SessionState): StepResult {
+  const field = currentField(pinned, s);
+  if (s.status === "confirming" && field) {
+    const next: SessionState = { ...bump(s), status: "asking", pending: null };
+    return result(next, [msg.askAgain(), msg.question(pinned, next, field)], "applied", null);
+  }
+  if (s.status !== "asking" && s.status !== "reviewing") return result(s, prompt(pinned, s), "ignored", "cannot_go_back");
+  const order = pinned.guide.fields.map((f) => f.id);
+  const limit = s.status === "asking" && s.currentFieldId ? order.indexOf(s.currentFieldId) : order.length;
+  const previous = answeredFields(pinned.guide, s.answers)
+    .filter(({ field: f }) => order.indexOf(f.id) < limit)
+    .at(-1);
+  if (!previous) return result(s, prompt(pinned, s), "ignored", "no_previous_question");
+  return startCorrection(pinned, s, previous.field.id);
 }
 
 /** 文字で送られた操作語を、今の状態に合うボタン操作へ読み替える。 */
@@ -217,17 +267,20 @@ function textToAction(s: SessionState, text: string): ActionEvent | null {
       if (word === "no" || word === "fix") return { type: "confirm", answer: "no", revision: rev };
       break;
     case "reviewing":
-      if (word === "yes") return { type: "review", answer: "ok", revision: rev };
+    case "completed":
+      if (word === "yes" && s.status === "reviewing") return { type: "review", answer: "ok", revision: rev };
+      if (word === "fix") return { type: "command", command: "fix_menu", revision: rev };
       break;
     default:
       break;
   }
+  if (word === "back") return { type: "command", command: "back", revision: rev };
   if (word === "later") return { type: "command", command: "later", revision: rev };
   if (word === "stop") return { type: "command", command: "stop", revision: rev };
   return null;
 }
 
-type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix";
+type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix" | "back";
 const WORDS: Readonly<Record<string, Word>> = {
   始める: "start",
   はじめる: "start",
@@ -242,6 +295,8 @@ const WORDS: Readonly<Record<string, Word>> = {
   はい: "yes",
   いいえ: "no",
   直す: "fix",
+  戻る: "back",
+  もどる: "back",
   なおす: "fix",
 };
 
@@ -320,7 +375,7 @@ function matchChoiceText(field: Field, text: string): AnswerValue | null {
 
 function commitAnswer(pinned: PinnedGuide, s: SessionState, field: Field, value: AnswerValue): StepResult {
   const answers = pruneInapplicable(pinned.guide, { ...s.answers, [field.id]: { kind: "value", value } });
-  const advanced = advance(pinned, { ...bump(s), answers, pending: null });
+  const advanced = advance(pinned, { ...bump(s), answers, pending: null, correctingFieldId: null });
   return result(advanced.state, advanced.outputs, "applied", null);
 }
 
@@ -359,6 +414,7 @@ const erase = (s: SessionState, status: "cancelled" | "expired" | "blocked"): Se
   answers: {},
   currentFieldId: null,
   pending: null,
+  correctingFieldId: null,
   pausedFrom: null,
   confirmingStop: false,
 });
