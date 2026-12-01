@@ -12,7 +12,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "build": "pnpm -r build",
-    "play": "pnpm --filter @silver-guide/playground play"
+    "play": "pnpm --filter @silver-guide/playground play",
+    "guide": "pnpm --filter @silver-guide/server guide"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
