@@ -13,7 +13,40 @@
 
 ## 実装状況
 
-段階0（土台）の作成中です。アプリ本体はまだありません。要件ごとの状況は [docs/acceptance-tests.md](docs/acceptance-tests.md) と今後追加する検証記録で管理します。
+段階0（土台）まで。ワークスペース・CI・`/health` だけのサーバー・空のWeb画面があり、製品機能はまだありません。要件ごとの状況は [docs/verification.md](docs/verification.md) に記録します。
+
+## セットアップ
+
+**作業フォルダーのパスに日本語などの非ASCII文字を含めないでください。** Windowsで `C:\Users\<名前>\Documents\チーム実習\...` のようなパスに置くと、`pnpm install` 中にNodeが異常終了します（[D-05](docs/decisions.md#d-05技術の初期構成と作業環境)）。例：`C:\Users\<名前>\dev\silver-guide-v4-work`。
+
+必要なもの：Node.js 24 系（`.node-version`）、corepack（Node.js に同梱）。
+
+```sh
+corepack enable          # 初回のみ。package.json の pnpm@10.34.9 を使う
+pnpm install --frozen-lockfile
+```
+
+| コマンド | 内容 |
+| --- | --- |
+| `pnpm typecheck` | 全パッケージの型検査 |
+| `pnpm test` | Vitest による単体試験 |
+| `pnpm build` | Web（Vite）とサーバー（esbuild）のビルド |
+| `pnpm dev:server` | Hono サーバーを `http://localhost:8787` で起動（`PORT` で変更可） |
+| `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
+
+E2E（`pnpm test:e2e`、Playwright）は段階2で追加します。
+
+## 構成
+
+| パス | 責務 |
+| --- | --- |
+| `apps/web` | React/Vite。URL入力・変換状況・ガイド共有・本人の完了画面 |
+| `apps/server` | Hono API、LINEアダプター、永続化 |
+| `packages/schema` | 共通スキーマ（IR）、閉じた条件DSL |
+| `packages/runtime` | 決定論的な会話Runtime |
+| `packages/compiler` | 行政ページからの候補スキーマ生成 |
+
+`packages/*` は HTTP・LINE・DB に依存しません（依存関係をテストで検査しています）。
 
 ## 資料
 

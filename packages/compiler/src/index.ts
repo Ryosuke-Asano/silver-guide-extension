@@ -1,0 +1,7 @@
+import { SCHEMA_VERSION } from "@silver-guide/schema";
+
+/**
+ * 行政ページから候補スキーマを作る Compiler。
+ * 取得ポリシー・抽出・LLM構造化・根拠照合を段階4で実装する。
+ */
+export const TARGET_SCHEMA_VERSION: typeof SCHEMA_VERSION = SCHEMA_VERSION;

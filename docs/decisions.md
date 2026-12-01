@@ -159,3 +159,35 @@ v0.2の予定（パイロット12/5–6、本番12/10–12）は維持しない�
 - 評価用コードが評価外に流出すると、通常利用が研究用記録へ混入する。コードの有効期間と使用回数を制限する。
 - 参加者自身のLINEを使うため、参加者のLINE user IDは24時間サーバーに残る。同意書でこの点を説明する。
 - 研究用記録の保存期間は運用の90日と別に決める必要があり、現時点で未定。
+
+---
+
+## D-05：技術の初期構成と作業環境
+
+記録日：2026-12-01／決定者：Claude Code（可逆な実装判断）、作業場所はユーザーが選択
+
+### 決定
+
+| 項目 | 選定 | 補足 |
+| --- | --- | --- |
+| ランタイム | Node.js 24 系（`.node-version`、`engines: >=24 <25`） | 開発機は 24.10.0 |
+| パッケージ管理 | pnpm 10.34.9（`packageManager` で固定、corepack 経由） | 最新は 12 系だが、挙動を確認済みの 10 系を選んだ |
+| 言語 | TypeScript 7.0.2 | 型エラーの検出を手元で確認済み |
+| Backend | Hono 4.13.23 ＋ @hono/node-server 2.1.11 | Hono はユーザー決定。Node.js 上で動かす |
+| Web | React 19.3.1 ＋ Vite 8.4.0 | |
+| 検証 | Zod 4.6.7 | `packages/schema` だけが依存する |
+| 試験 | Vitest 5.1.2（projects 構成） | E2E の Playwright は段階2で追加 |
+| サーバーのビルド | esbuild 0.28.2 で単一ファイルへバンドル | 開発時は tsx |
+| DB | 未導入 | 段階1〜3で SQLite ドライバーを選定（better-sqlite3 か `node:sqlite`） |
+| CI | GitHub Actions。`silver-guide-v4`、`feat/**`、`fix/**` への push と `silver-guide-v4` 宛て PR のみ | 旧拡張の workflow は移植していない |
+
+社内パッケージ（`@silver-guide/*`）はビルドせず、`exports` で TypeScript ソースを直接公開する。
+
+### 作業場所
+
+Windows で日本語を含むパス（`...\チーム実習\...`）に作業ツリーを置くと、`pnpm install`（pnpm 9.12.1／10.34.9 の両方、import method や node-linker を変えても同じ）が Node の異常終了（0xC0000409）で止まった。同じ内容を ASCII のみのパスに置くと成功した。このため作業ツリーを `C:\Users\iniad\dev\silver-guide-v4-work` に置く（ユーザーの選択）。README に「非ASCIIパスに置かない」と明記した。
+
+### 問題点（未解決）
+
+- 異常終了の根本原因（Node・pnpm 側の不具合か）は特定していない。
+- 他のチームメンバーの環境でも同じ制約がある可能性が高い。
