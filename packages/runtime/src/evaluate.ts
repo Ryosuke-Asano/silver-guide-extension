@@ -81,6 +81,28 @@ export function remainingRange(guide: GuideDefinition, answers: Answers): { min:
   return { min, max };
 }
 
+export type UnresolvedReason = "answered_unknown" | "condition_unknown";
+
+/**
+ * 完了を止める必須項目（D-06）。
+ * - answered_unknown：本人が「わからない」と答えた
+ * - condition_unknown：前の答えが「わからない」ため、必要かどうかが確定しない
+ */
+export function unresolvedRequired(
+  guide: GuideDefinition,
+  answers: Answers,
+): Array<{ field: Field; reason: UnresolvedReason }> {
+  const r = createResolver(guide, answers);
+  const out: Array<{ field: Field; reason: UnresolvedReason }> = [];
+  for (const field of guide.fields) {
+    if (!field.required) continue;
+    const a = r.applicability(field);
+    if (a === "yes" && answers[field.id]?.kind === "unknown") out.push({ field, reason: "answered_unknown" });
+    else if (a === "unknown") out.push({ field, reason: "condition_unknown" });
+  }
+  return out;
+}
+
 /** 適用対象で回答済みの項目（配列順）。 */
 export function answeredFields(guide: GuideDefinition, answers: Answers): Array<{ field: Field; record: AnswerRecord }> {
   const r = createResolver(guide, answers);

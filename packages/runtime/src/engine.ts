@@ -1,11 +1,12 @@
 import type { AnswerValue, Field } from "@silver-guide/schema";
-import { answeredFields, nextField, pruneInapplicable } from "./evaluate.ts";
+import { answeredFields, nextField, pruneInapplicable, unresolvedRequired } from "./evaluate.ts";
 import { normalizeInput } from "./format.ts";
 import { interpretBasic, validateCandidate, type InterpretationResult } from "./interpret.ts";
 import * as msg from "./messages.ts";
 import {
   TERMINAL_STATUSES,
   type ActionEvent,
+  type AnswerRecord,
   type Command,
   type OutputIntent,
   type PinnedGuide,
@@ -44,6 +45,8 @@ export function startSession(pinned: PinnedGuide, options: StartOptions): { stat
     correctingFieldId: null,
     pausedFrom: null,
     confirmingStop: false,
+    explainedTerms: [],
+    helpShownFor: [],
   };
   return { state, outputs: [msg.intro(pinned, state)] };
 }
@@ -134,6 +137,9 @@ function handleAction(pinned: PinnedGuide, s: SessionState, e: ActionEvent): Ste
       return handleCommand(pinned, s, e.command);
     case "review": {
       if (s.status !== "reviewing") return result(s, prompt(pinned, s), "ignored", "not_reviewing");
+      if (unresolvedRequired(pinned.guide, s.answers).length > 0) {
+        return result(s, prompt(pinned, s), "rejected", "unresolved_required");
+      }
       const next = { ...bump(s), status: "completed" as const };
       return result(next, [record("l1_completed"), msg.completed(next)], "applied", null);
     }
@@ -194,6 +200,36 @@ function handleCommand(pinned: PinnedGuide, s: SessionState, command: Command): 
     }
     case "back":
       return goBack(pinned, s);
+    case "help": {
+      const field = currentField(pinned, s);
+      if ((s.status !== "asking" && s.status !== "confirming") || !field) {
+        return result(s, prompt(pinned, s), "ignored", "no_question");
+      }
+      return result(s, [record("help_requested"), msg.help(pinned, field), ...prompt(pinned, s)], "ignored", "help_shown");
+    }
+    case "unknown":
+    case "unknown_confirm": {
+      const field = currentField(pinned, s);
+      if ((s.status !== "asking" && s.status !== "confirming") || !field) {
+        return result(s, prompt(pinned, s), "ignored", "no_question");
+      }
+      if (command === "unknown" && field.help !== undefined && !s.helpShownFor.includes(field.id)) {
+        const next: SessionState = {
+          ...bump(s),
+          status: "asking",
+          pending: null,
+          helpShownFor: [...s.helpShownFor, field.id],
+        };
+        return result(next, [record("help_requested"), msg.helpBeforeUnknown(pinned, next, field)], "applied", null);
+      }
+      const committed = commitRecord(pinned, s, field, { kind: "unknown" });
+      return result(
+        committed.state,
+        [record("answered_unknown"), msg.unknownNoted(field), ...committed.outputs],
+        "applied",
+        null,
+      );
+    }
     case "fix_menu": {
       if (s.status !== "reviewing" && s.status !== "completed") {
         return result(s, prompt(pinned, s), "ignored", "nothing_to_fix");
@@ -222,7 +258,8 @@ function startCorrection(pinned: PinnedGuide, s: SessionState, fieldId: string):
   };
   const outputs: OutputIntent[] =
     s.status === "completed" ? [record("completion_reopened"), msg.reopened()] : [];
-  return result(next, [...outputs, msg.question(pinned, next, target.field)], "applied", null);
+  const asked = ask(pinned, next, target.field);
+  return result(asked.state, [...outputs, ...asked.outputs], "applied", null);
 }
 
 /** 「戻る」：一つ前の回答済み項目を聞き直す。復唱中なら候補を捨てて聞き直す。 */
@@ -275,12 +312,14 @@ function textToAction(s: SessionState, text: string): ActionEvent | null {
       break;
   }
   if (word === "back") return { type: "command", command: "back", revision: rev };
+  if (word === "unknown") return { type: "command", command: "unknown", revision: rev };
+  if (word === "help") return { type: "command", command: "help", revision: rev };
   if (word === "later") return { type: "command", command: "later", revision: rev };
   if (word === "stop") return { type: "command", command: "stop", revision: rev };
   return null;
 }
 
-type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix" | "back";
+type Word = "start" | "later" | "stop" | "resume" | "yes" | "no" | "fix" | "back" | "unknown" | "help";
 const WORDS: Readonly<Record<string, Word>> = {
   始める: "start",
   はじめる: "start",
@@ -297,6 +336,12 @@ const WORDS: Readonly<Record<string, Word>> = {
   直す: "fix",
   戻る: "back",
   もどる: "back",
+  わからない: "unknown",
+  分からない: "unknown",
+  わかりません: "unknown",
+  説明: "help",
+  せつめい: "help",
+  ヘルプ: "help",
   なおす: "fix",
 };
 
@@ -374,9 +419,27 @@ function matchChoiceText(field: Field, text: string): AnswerValue | null {
 }
 
 function commitAnswer(pinned: PinnedGuide, s: SessionState, field: Field, value: AnswerValue): StepResult {
-  const answers = pruneInapplicable(pinned.guide, { ...s.answers, [field.id]: { kind: "value", value } });
-  const advanced = advance(pinned, { ...bump(s), answers, pending: null, correctingFieldId: null });
-  return result(advanced.state, advanced.outputs, "applied", null);
+  const committed = commitRecord(pinned, s, field, { kind: "value", value });
+  return result(committed.state, committed.outputs, "applied", null);
+}
+
+/** 回答を確定し、非該当になった回答を除いて次へ進む。 */
+function commitRecord(
+  pinned: PinnedGuide,
+  s: SessionState,
+  field: Field,
+  rec: AnswerRecord,
+): { state: SessionState; outputs: OutputIntent[] } {
+  const answers = pruneInapplicable(pinned.guide, { ...s.answers, [field.id]: rec });
+  return advance(pinned, { ...bump(s), answers, pending: null, correctingFieldId: null });
+}
+
+/** 質問を出し、初出の用語を説明済みにする。 */
+function ask(pinned: PinnedGuide, s: SessionState, field: Field): { state: SessionState; outputs: OutputIntent[] } {
+  const output = msg.question(pinned, s, field);
+  const fresh = (field.terms ?? []).filter((t) => !s.explainedTerms.includes(t));
+  const state = fresh.length > 0 ? { ...s, explainedTerms: [...s.explainedTerms, ...fresh] } : s;
+  return { state, outputs: [output] };
 }
 
 /** 次の質問へ進む。尋ねる項目がなければ最終確認へ。 */
@@ -384,7 +447,7 @@ function advance(pinned: PinnedGuide, s: SessionState): { state: SessionState; o
   const field = nextField(pinned.guide, s.answers);
   if (field) {
     const next: SessionState = { ...s, status: "asking", currentFieldId: field.id, pending: null };
-    return { state: next, outputs: [msg.question(pinned, next, field)] };
+    return ask(pinned, next, field);
   }
   const next: SessionState = { ...s, status: "reviewing", currentFieldId: null };
   return { state: next, outputs: [msg.review(pinned, next)] };

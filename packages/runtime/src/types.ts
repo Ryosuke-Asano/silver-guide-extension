@@ -23,7 +23,8 @@ export type SessionStatus =
 /** これ以上イベントを受け付けない状態。 */
 export const TERMINAL_STATUSES: readonly SessionStatus[] = ["cancelled", "blocked", "expired"];
 
-export type AnswerRecord = { kind: "value"; value: AnswerValue };
+/** 確定した値、または本人が「わからない」と答えたこと。不明を値で埋めない。 */
+export type AnswerRecord = { kind: "value"; value: AnswerValue } | { kind: "unknown" };
 
 export interface SessionState {
   sessionId: string;
@@ -45,9 +46,13 @@ export interface SessionState {
   correctingFieldId: string | null;
   pausedFrom: SessionStatus | null;
   confirmingStop: boolean;
+  /** 初出の説明を済ませた用語ID。 */
+  explainedTerms: readonly string[];
+  /** 「わからない」の前に補足説明を見せた項目ID。 */
+  helpShownFor: readonly string[];
 }
 
-export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel" | "back" | "fix_menu";
+export type Command = "later" | "resume" | "stop" | "stop_confirm" | "stop_cancel" | "back" | "fix_menu" | "help" | "unknown" | "unknown_confirm";
 
 /** ボタン（postback）から届くイベント。revision で古いボタンを弾く。 */
 export type ActionEvent =
@@ -88,7 +93,10 @@ export type RecordName =
   | "blocked"
   | "l1_completed"
   /** 完了後に訂正が始まり、完了状態を取り消した。 */
-  | "completion_reopened";
+  | "completion_reopened"
+  /** 本人が説明を求めた（援助要請の計測用）。 */
+  | "help_requested"
+  | "answered_unknown";
 
 export type OutputIntent =
   | { kind: "message"; text: string; quickReplies: QuickReply[] }

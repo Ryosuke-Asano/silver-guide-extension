@@ -1,7 +1,7 @@
 import type { AnswerValue, Field } from "@silver-guide/schema";
-import { answeredFields, remainingRange } from "./evaluate.ts";
+import { answeredFields, remainingRange, unresolvedRequired } from "./evaluate.ts";
 import { formatDateTimeJst, formatIsoDate, formatValue, truncateLabel } from "./format.ts";
-import type { ActionEvent, OutputIntent, PinnedGuide, QuickReply, SessionState } from "./types.ts";
+import type { ActionEvent, AnswerRecord, OutputIntent, PinnedGuide, QuickReply, SessionState } from "./types.ts";
 
 type Message = Extract<OutputIntent, { kind: "message" }>;
 
@@ -91,6 +91,31 @@ export function inputHint(field: Field): string {
   }
 }
 
+export const formatRecord = (field: Field, record: AnswerRecord): string =>
+  record.kind === "value" ? formatValue(field, record.value) : "わからない";
+
+/** まだ説明していない用語の一行説明。 */
+export function newTermLines(pinned: PinnedGuide, s: SessionState, field: Field): string[] {
+  return (field.terms ?? [])
+    .filter((id) => !s.explainedTerms.includes(id))
+    .flatMap((id) => {
+      const term = pinned.guide.terms.find((t) => t.id === id);
+      return term ? [`※「${term.word}」は、${term.explanation}`] : [];
+    });
+}
+
+const hasHelp = (field: Field) => field.help !== undefined || (field.terms ?? []).length > 0;
+
+export function questionReplies(pinned: PinnedGuide, s: SessionState, field: Field): QuickReply[] {
+  const rev = s.revision;
+  return [
+    ...answerReplies(field, s),
+    qr("わからない", { type: "command", command: "unknown", revision: rev }),
+    ...(hasHelp(field) ? [qr("説明", { type: "command", command: "help", revision: rev })] : []),
+    ...commonReplies(s, { back: hasPreviousAnswer(pinned, s, field) }),
+  ];
+}
+
 export function question(pinned: PinnedGuide, s: SessionState, field: Field): Message {
   const correcting = s.correctingFieldId === field.id;
   const current = s.answers[field.id];
@@ -98,10 +123,46 @@ export function question(pinned: PinnedGuide, s: SessionState, field: Field): Me
     [
       correcting ? `「${field.label}」を直します。` : progressLine(pinned, s),
       field.question,
-      correcting && current ? `今の答え：${formatValue(field, current.value)}` : "",
+      correcting && current ? `今の答え：${formatRecord(field, current)}` : "",
+      ...newTermLines(pinned, s, field),
       inputHint(field),
     ],
-    [...answerReplies(field, s), ...commonReplies(s, { back: hasPreviousAnswer(pinned, s, field) })],
+    questionReplies(pinned, s, field),
+  );
+}
+
+/** 「説明」：補足と用語をまとめて示す。手続きの要件は足さない。 */
+export function help(pinned: PinnedGuide, field: Field): Message {
+  const terms = (field.terms ?? []).flatMap((id) => {
+    const term = pinned.guide.terms.find((t) => t.id === id);
+    return term ? [`・${term.word}：${term.explanation}`] : [];
+  });
+  const lines = [field.help ?? "", ...terms];
+  return message(
+    lines.some((l) => l.length > 0)
+      ? lines
+      : ["この質問について、ほかの説明はありません。", "わからないときは「わからない」を選べます。"],
+  );
+}
+
+/** 「わからない」の前に一度だけ補足を見せる。 */
+export function helpBeforeUnknown(pinned: PinnedGuide, s: SessionState, field: Field): Message {
+  const base = help(pinned, field);
+  return message(
+    [base.text, "", "それでもわからないときは、そのまま進めます。"],
+    [
+      ...answerReplies(field, s),
+      qr("わからないまま進む", { type: "command", command: "unknown_confirm", revision: s.revision }),
+      ...commonReplies(s),
+    ],
+  );
+}
+
+export function unknownNoted(field: Field): Message {
+  return message(
+    field.required
+      ? ["わかりました。", `「${field.label}」は、窓口で確認することとして残します。`]
+      : ["わかりました。次に進みます。"],
   );
 }
 
@@ -161,16 +222,36 @@ export function askAgain(): Message {
 
 export function reviewLines(pinned: PinnedGuide, s: SessionState): string[] {
   return answeredFields(pinned.guide, s.answers).map(({ field, record }) => {
-    return `・${field.label}：${formatValue(field, record.value)}`;
+    return record.kind === "value"
+      ? `・${field.label}：${formatValue(field, record.value)}`
+      : `・${field.label}：わからない（窓口で確認）`;
   });
 }
 
 export function review(pinned: PinnedGuide, s: SessionState): Message {
+  const unresolved = unresolvedRequired(pinned.guide, s.answers);
+  const rev = s.revision;
+  if (unresolved.length > 0) {
+    const undetermined = unresolved
+      .filter((u) => u.reason === "condition_unknown")
+      .map((u) => `・${u.field.label}：必要かどうか、まだわかりません`);
+    return message(
+      [
+        "ここまでの答えです。",
+        ...reviewLines(pinned, s),
+        ...undetermined,
+        "",
+        "わからないことがあるため、準備はまだ完了できません。",
+        "答えがわかったら「直す」から入れられます。",
+      ],
+      [qr("直す", { type: "command", command: "fix_menu", revision: rev }), ...commonReplies(s)],
+    );
+  }
   return message(
     ["ここまでの答えです。", ...reviewLines(pinned, s), "", "この内容でよいですか？"],
     [
-      qr("はい", { type: "review", answer: "ok", revision: s.revision }),
-      qr("直す", { type: "command", command: "fix_menu", revision: s.revision }),
+      qr("はい", { type: "review", answer: "ok", revision: rev }),
+      qr("直す", { type: "command", command: "fix_menu", revision: rev }),
       ...commonReplies(s),
     ],
   );
