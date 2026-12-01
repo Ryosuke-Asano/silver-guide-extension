@@ -71,6 +71,12 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
+  packages/fixtures:
+    dependencies:
+      '@silver-guide/schema':
+        specifier: workspace:*
+        version: link:../schema
+
   packages/runtime:
     dependencies:
       '@silver-guide/schema':
