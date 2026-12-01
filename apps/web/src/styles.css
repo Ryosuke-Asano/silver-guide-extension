@@ -191,3 +191,93 @@ a {
   color: #0b57d0;
   word-break: break-all;
 }
+
+/* 開発用プレビュー */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #8cabd9;
+  border-radius: 12px;
+  padding: 16px 12px;
+  min-height: 50vh;
+  margin-top: 12px;
+}
+
+.bubble {
+  max-width: 85%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble.bot {
+  align-self: flex-start;
+  background: #fff;
+}
+
+.bubble.user {
+  align-self: flex-end;
+  background: #a8e27d;
+}
+
+.bubble.system {
+  align-self: center;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.9rem;
+}
+
+.bubble.document {
+  align-self: flex-start;
+  background: #fff;
+  border: 2px solid #1f5fbf;
+}
+
+.bubble.document figcaption {
+  font-weight: 700;
+}
+
+.bubble.document pre {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 4px 0 0;
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.quick button {
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 8px 16px;
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.composer input {
+  flex: 1;
+}
+
+.records {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

@@ -10,6 +10,7 @@ export default defineConfig({
       "/api": server,
       "/p": server,
       "/health": server,
+      "/dev/api": server,
     },
   },
 });

@@ -48,6 +48,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@silver-guide/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       react:
         specifier: 19.3.1
         version: 19.3.1

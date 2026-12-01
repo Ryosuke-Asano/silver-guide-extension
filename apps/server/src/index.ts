@@ -8,6 +8,7 @@ import { openDatabase } from "./db/database.ts";
 import { Store } from "./db/store.ts";
 import { ConversionService } from "./services/conversions.ts";
 import { loadAllowlist } from "./sources/allowlist.ts";
+import { registerDevPreview } from "./http/dev-preview.ts";
 import { registerStatic } from "./http/static.ts";
 
 const config = loadConfig();
@@ -29,6 +30,7 @@ const app = createApp({
   secureCookies: config.appOrigin.startsWith("https://"),
   now: Date.now,
   extend: (a) => {
+    if (config.devPreview) registerDevPreview(a, { store, now: Date.now, newId: randomUUID });
     if (config.webDist) registerStatic(a, config.webDist);
   },
 });
