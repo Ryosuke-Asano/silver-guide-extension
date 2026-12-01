@@ -9,13 +9,15 @@
   "scripts": {
     "dev:server": "pnpm --filter @silver-guide/server dev",
     "dev:web": "pnpm --filter @silver-guide/web dev",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p tests/e2e/tsconfig.json",
     "test": "vitest run",
     "build": "pnpm -r build",
     "play": "pnpm --filter @silver-guide/playground play",
-    "guide": "pnpm --filter @silver-guide/server guide"
+    "guide": "pnpm --filter @silver-guide/server guide",
+    "test:e2e": "pnpm build && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
