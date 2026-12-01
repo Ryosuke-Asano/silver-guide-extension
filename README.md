@@ -13,11 +13,11 @@
 
 ## 実装状況
 
-段階1（会話の核）まで。
+段階2（一連の画面）まで。
 
-- スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
-- 動作は、開発用の架空ガイド2件と自動試験・ターミナルのシミュレーターで確かめています。
-- Web 画面、LINE 接続、DB、Compiler はまだありません。
+- 段階1：スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
+- 段階2：依頼者向けの Web 画面（URL入力・状態表示・共有）、SQLite への保存、承認CLI、公開ガイドページ、開発用の LINE 風プレビューがあります。
+- 変換は、開発用の架空ガイドを返す fixture Compiler で代用しています。実ページの取得・LLM・実 LINE 接続はまだありません。
 
 要件ごとの状況は [docs/verification.md](docs/verification.md) に記録しています。
 
@@ -41,7 +41,40 @@ pnpm install --frozen-lockfile
 | `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
 | `pnpm play [moving\|certificate]` | 架空ガイドの会話をターミナルで試す。番号でボタン、それ以外は文字として送る（開発用。LINE の検証ではない） |
 
-E2E（`pnpm test:e2e`、Playwright）は段階2で追加します。
+| `pnpm guide <list\|review\|approve\|reject\|revoke>` | ガイドの承認CLI（チーム担当者用）。`approve` などには `--by <担当者名>` が必要 |
+| `pnpm test:e2e` | ビルドしてから Playwright で一巡を試す。初回は `pnpm exec playwright install chromium` が必要 |
+
+## 手元で一巡を試す
+
+1. ビルドして、開発用プレビューを有効にしたサーバーを起動します（PowerShell の例）。
+
+   ```powershell
+   pnpm build
+   $env:DEV_PREVIEW = "1"; $env:WEB_DIST = "apps/web/dist"; node apps/server/dist/index.js
+   ```
+
+2. ブラウザーで `http://localhost:8787` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押します。「確認待ち」になります。
+3. 別のターミナルで、担当者として内容を確認して承認します。
+
+   ```powershell
+   pnpm guide review dev_sakura_moving 1
+   pnpm guide approve dev_sakura_moving 1 --by あなたの名前
+   ```
+
+4. 画面の「状況を更新する」を押すと「利用できます」になり、依頼文とガイドURLが出ます。
+5. ガイドURLを開いて「開発用プレビューで試す」から会話し、窓口メモまで進めます。
+
+DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PATH` で変更可）。Node.js 24 では `node:sqlite` の ExperimentalWarning が表示されます（[D-08](docs/decisions.md#d-08dbドライバー)）。
+
+| 環境変数 | 内容 |
+| --- | --- |
+| `PORT` | 待ち受けポート（既定 8787） |
+| `APP_ORIGIN` | ガイドURLの基点（既定 `http://localhost:<PORT>`。本番は https 必須） |
+| `DATABASE_PATH` | SQLite のファイル |
+| `ALLOWLIST_PATH` | 許可URLの設定（既定は開発用 `apps/server/config/allowed-sources.dev.json`） |
+| `DEV_PREVIEW` | `1` で開発用プレビューを有効化（本番では起動を拒否） |
+| `ALLOW_FICTIONAL_GUIDES` | 架空ガイドの公開を許すか（開発時の既定は許可、本番では起動を拒否） |
+| `WEB_DIST` | ビルド済み Web を同じサーバーから配信する場合のパス |
 
 ## 構成
 
