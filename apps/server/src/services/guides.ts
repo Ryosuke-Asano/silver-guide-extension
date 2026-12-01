@@ -41,5 +41,5 @@ export function lookupPublicGuide(store: Store, code: string): PublicGuideLookup
   if (!guideId) return { kind: "not_found" };
   const row = store.latestPublished(guideId);
   if (row) return { kind: "available", summary: toSummary(code, row), row };
-  return { kind: "withdrawn" };
+  return store.hasRevoked(guideId) ? { kind: "withdrawn" } : { kind: "not_found" };
 }

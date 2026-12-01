@@ -164,6 +164,13 @@ export class Store {
     return r ? toVersion(r) : null;
   }
 
+  hasRevoked(guideId: string): boolean {
+    return (
+      this.db.prepare("SELECT 1 FROM guide_versions WHERE guide_id = ? AND status = 'revoked' LIMIT 1").get(guideId) !==
+      undefined
+    );
+  }
+
   /** 同じ出典URLの最新の版（状態を問わず）。 */
   latestBySource(sourceUrl: string): GuideVersionRow | null {
     const r = this.db
