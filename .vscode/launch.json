@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Silver Guide: サーバー起動（開発用プレビューあり）",
+      "type": "node",
+      "request": "launch",
+      "preLaunchTask": "web: ビルド",
+      "cwd": "${workspaceFolder}/apps/server",
+      "runtimeArgs": ["--import", "tsx"],
+      "program": "${workspaceFolder}/apps/server/src/index.ts",
+      "env": {
+        "PORT": "8787",
+        "DEV_PREVIEW": "1",
+        "WEB_DIST": "${workspaceFolder}/apps/web/dist"
+      },
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "serverReadyAction": {
+        "pattern": "listening on (http://localhost:[0-9]+)",
+        "uriFormat": "%s",
+        "action": "openExternally"
+      }
+    }
+  ]
+}

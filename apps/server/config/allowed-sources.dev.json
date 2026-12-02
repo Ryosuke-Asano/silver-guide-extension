@@ -1,0 +1,7 @@
+{
+  "$comment": "開発用の許可リスト。架空の .invalid URL だけを載せる。実在ページは別の設定ファイルで、選定・原文確認の後に追加する。",
+  "sources": [
+    { "url": "https://sakura-city.invalid/procedures/moving-in", "note": "架空：転入届（フォーム型）" },
+    { "url": "https://sakura-city.invalid/procedures/residence-certificate", "note": "架空：住民票の写し（説明文型）" }
+  ]
+}

@@ -13,7 +13,82 @@
 
 ## 実装状況
 
-段階0（土台）の作成中です。アプリ本体はまだありません。要件ごとの状況は [docs/acceptance-tests.md](docs/acceptance-tests.md) と今後追加する検証記録で管理します。
+段階2（一連の画面）まで。
+
+- 段階1：スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
+- 段階2：依頼者向けの Web 画面（URL入力・状態表示・共有）、SQLite への保存、承認CLI、公開ガイドページ、開発用の LINE 風プレビューがあります。
+- 変換は、開発用の架空ガイドを返す fixture Compiler で代用しています。実ページの取得・LLM・実 LINE 接続はまだありません。
+
+要件ごとの状況は [docs/verification.md](docs/verification.md) に記録しています。
+
+## セットアップ
+
+**作業フォルダーのパスに日本語などの非ASCII文字を含めないでください。** Windowsで `C:\Users\<名前>\Documents\チーム実習\...` のようなパスに置くと、`pnpm install` 中にNodeが異常終了します（[D-05](docs/decisions.md#d-05技術の初期構成と作業環境)）。例：`C:\Users\<名前>\dev\silver-guide-v4-work`。
+
+必要なもの：Node.js 24 系（`.node-version`）、corepack（Node.js に同梱）。
+
+```sh
+corepack enable          # 初回のみ。package.json の pnpm@10.34.9 を使う
+pnpm install --frozen-lockfile
+```
+
+| コマンド | 内容 |
+| --- | --- |
+| `pnpm typecheck` | 全パッケージの型検査 |
+| `pnpm test` | Vitest による単体試験 |
+| `pnpm build` | Web（Vite）とサーバー（esbuild）のビルド |
+| `pnpm dev:server` | Hono サーバーを `http://localhost:8787` で起動（`PORT` で変更可） |
+| `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
+| `pnpm play [moving\|certificate]` | 架空ガイドの会話をターミナルで試す。番号でボタン、それ以外は文字として送る（開発用。LINE の検証ではない） |
+
+| `pnpm guide <list\|review\|approve\|reject\|revoke>` | ガイドの承認CLI（チーム担当者用）。`approve` などには `--by <担当者名>` が必要 |
+| `pnpm test:e2e` | ビルドしてから Playwright で一巡を試す。初回は `pnpm exec playwright install chromium` が必要 |
+
+## 手元で一巡を試す
+
+1. ビルドして、開発用プレビューを有効にしたサーバーを起動します（PowerShell の例）。
+
+   ```powershell
+   pnpm build
+   $env:DEV_PREVIEW = "1"; $env:WEB_DIST = "apps/web/dist"; node apps/server/dist/index.js
+   ```
+
+2. ブラウザーで `http://localhost:8787` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押します。「確認待ち」になります。
+3. 別のターミナルで、担当者として内容を確認して承認します。
+
+   ```powershell
+   pnpm guide review dev_sakura_moving 1
+   pnpm guide approve dev_sakura_moving 1 --by あなたの名前
+   ```
+
+4. 画面の「状況を更新する」を押すと「利用できます」になり、依頼文とガイドURLが出ます。
+5. ガイドURLを開いて「開発用プレビューで試す」から会話し、窓口メモまで進めます。
+
+DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PATH` で変更可）。Node.js 24 では `node:sqlite` の ExperimentalWarning が表示されます（[D-08](docs/decisions.md#d-08dbドライバー)）。
+
+| 環境変数 | 内容 |
+| --- | --- |
+| `PORT` | 待ち受けポート（既定 8787） |
+| `APP_ORIGIN` | ガイドURLの基点（既定 `http://localhost:<PORT>`。本番は https 必須） |
+| `DATABASE_PATH` | SQLite のファイル |
+| `ALLOWLIST_PATH` | 許可URLの設定（既定は開発用 `apps/server/config/allowed-sources.dev.json`） |
+| `DEV_PREVIEW` | `1` で開発用プレビューを有効化（本番では起動を拒否） |
+| `ALLOW_FICTIONAL_GUIDES` | 架空ガイドの公開を許すか（開発時の既定は許可、本番では起動を拒否） |
+| `WEB_DIST` | ビルド済み Web を同じサーバーから配信する場合のパス |
+
+## 構成
+
+| パス | 責務 |
+| --- | --- |
+| `apps/web` | React/Vite。URL入力・変換状況・ガイド共有・本人の完了画面 |
+| `apps/server` | Hono API、LINEアダプター、永続化 |
+| `packages/schema` | 共通スキーマ（IR）、閉じた条件DSL |
+| `packages/runtime` | 決定論的な会話Runtime |
+| `packages/compiler` | 行政ページからの候補スキーマ生成 |
+| `packages/fixtures` | 開発用の架空ガイド2件（フォーム型・説明文型）と架空の原文 |
+| `tools/playground` | ターミナルの会話シミュレーター |
+
+`packages/*` は HTTP・LINE・DB に依存しません（依存関係をテストで検査しています）。
 
 ## 資料
 
