@@ -12,7 +12,7 @@ describe("postback data", () => {
     const action = { type: "answer" as const, fieldId: "applicant", value: "agent", revision: 7 };
     const data = encodePostback({ kind: "action", sessionTag: sessionTag(SID), action });
     expect(data.length).toBeLessThanOrEqual(300);
-    expect(decodePostback(data)).toEqual({ kind: "action", sessionTag: "1fd7fb2c", action });
+    expect(decodePostback(data)).toEqual({ kind: "action", sessionTag: "1fd7fb2c195d", action });
   });
 
   it("round-trips switch and keep choices", () => {
@@ -45,7 +45,7 @@ describe("toLineMessages", () => {
     const items = messages[1]!.quickReply!.items;
     expect(items.map((i) => i.action.label)).toEqual(["始める", "あとで", "やめる"]);
     expect(items[0]!.action.displayText).toBe("始める");
-    expect(decodePostback(items[0]!.action.data)).toMatchObject({ kind: "action", sessionTag: "1fd7fb2c" });
+    expect(decodePostback(items[0]!.action.data)).toMatchObject({ kind: "action", sessionTag: "1fd7fb2c195d" });
   });
 
   it("sends documents as their own message", () => {

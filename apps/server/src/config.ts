@@ -17,6 +17,28 @@ export interface ServerConfig {
   allowFictional: boolean;
   /** ビルド済みWeb（apps/web/dist）を配信する場合のパス。 */
   webDist: string | null;
+  /** LINE の設定。未設定の項目は null（「設定待ち」）。 */
+  line: {
+    channelSecret: string | null;
+    accessToken: string | null;
+    botBasicId: string | null;
+    loginChannelId: string | null;
+    liffId: string | null;
+  };
+  /** セッション・受信データの保存期間（D-01 初期案：作成から24時間）。 */
+  sessionTtlMs: number;
+  /** 監査ログ・変換履歴の保存期間（90日）。 */
+  auditRetentionMs: number;
+  purgeIntervalMs: number;
+}
+
+const optional = (v: string | undefined) => (v && v.trim().length > 0 ? v.trim() : null);
+
+function positiveNumber(name: string, raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`invalid ${name}: ${raw}`);
+  return n;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -46,5 +68,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     devPreview,
     allowFictional,
     webDist: env.WEB_DIST ?? null,
+    line: {
+      channelSecret: optional(env.LINE_CHANNEL_SECRET),
+      accessToken: optional(env.LINE_CHANNEL_ACCESS_TOKEN),
+      botBasicId: optional(env.LINE_BOT_BASIC_ID),
+      loginChannelId: optional(env.LINE_LOGIN_CHANNEL_ID),
+      liffId: optional(env.LIFF_ID),
+    },
+    sessionTtlMs: positiveNumber("SESSION_TTL_HOURS", env.SESSION_TTL_HOURS, 24) * 60 * 60 * 1000,
+    auditRetentionMs: positiveNumber("AUDIT_TTL_DAYS", env.AUDIT_TTL_DAYS, 90) * 24 * 60 * 60 * 1000,
+    purgeIntervalMs: positiveNumber("PURGE_INTERVAL_MINUTES", env.PURGE_INTERVAL_MINUTES, 10) * 60 * 1000,
   };
 }

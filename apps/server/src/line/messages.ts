@@ -16,7 +16,7 @@ const MAX_POSTBACK_DATA = 300;
 const MAX_LABEL = 20;
 
 /** ボタンが属するセッションを識別する短いID（D-09 #5）。 */
-export const sessionTag = (sessionId: string) => sessionId.replace(/-/g, "").slice(0, 8);
+export const sessionTag = (sessionId: string) => sessionId.replace(/-/g, "").slice(0, 12);
 
 export type Postback =
   | { kind: "action"; sessionTag: string; action: ActionEvent }

@@ -36,3 +36,21 @@ describe("loadConfig", () => {
     expect(c).toMatchObject({ allowFictional: false, appOrigin: "https://x.example" });
   });
 });
+
+describe("loadConfig: LINE and retention", () => {
+  it("treats missing LINE values as not configured", () => {
+    expect(loadConfig({}).line).toEqual({
+      channelSecret: null,
+      accessToken: null,
+      botBasicId: null,
+      loginChannelId: null,
+      liffId: null,
+    });
+  });
+
+  it("reads retention settings with 24h and 90 day defaults", () => {
+    expect(loadConfig({})).toMatchObject({ sessionTtlMs: 86_400_000, auditRetentionMs: 7_776_000_000, purgeIntervalMs: 600_000 });
+    expect(loadConfig({ SESSION_TTL_HOURS: "1" }).sessionTtlMs).toBe(3_600_000);
+    expect(() => loadConfig({ SESSION_TTL_HOURS: "-1" })).toThrow(/SESSION_TTL_HOURS/);
+  });
+});
