@@ -43,31 +43,33 @@ function positiveNumber(name: string, raw: string | undefined, fallback: number)
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const production = env.NODE_ENV === "production";
-  const port = Number(env.PORT ?? 8787);
+  const port = Number(optional(env.PORT) ?? 8787);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`invalid PORT: ${env.PORT}`);
 
   const devPreview = env.DEV_PREVIEW === "1";
   if (production && devPreview) throw new Error("DEV_PREVIEW must not be enabled in production");
 
-  const allowFictional = env.ALLOW_FICTIONAL_GUIDES === undefined ? !production : env.ALLOW_FICTIONAL_GUIDES === "1";
+  // .env の空欄は「未設定」として扱う。
+  const fictionalFlag = optional(env.ALLOW_FICTIONAL_GUIDES);
+  const allowFictional = fictionalFlag === null ? !production : fictionalFlag === "1";
   if (production && allowFictional) throw new Error("ALLOW_FICTIONAL_GUIDES must not be enabled in production");
 
   const allowlistPath =
-    env.ALLOWLIST_PATH ?? fromServerRoot(production ? "config/allowed-sources.json" : "config/allowed-sources.dev.json");
+    optional(env.ALLOWLIST_PATH) ?? fromServerRoot(production ? "config/allowed-sources.json" : "config/allowed-sources.dev.json");
   if (!existsSync(allowlistPath)) throw new Error(`allowlist not found: ${allowlistPath}`);
 
-  const appOrigin = (env.APP_ORIGIN ?? `http://localhost:${port}`).replace(/\/+$/, "");
+  const appOrigin = (optional(env.APP_ORIGIN) ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (production && !appOrigin.startsWith("https://")) throw new Error("APP_ORIGIN must be https in production");
 
   return {
     production,
     port,
     appOrigin,
-    databasePath: env.DATABASE_PATH ?? fromServerRoot("data/silver-guide.sqlite"),
+    databasePath: optional(env.DATABASE_PATH) ?? fromServerRoot("data/silver-guide.sqlite"),
     allowlistPath,
     devPreview,
     allowFictional,
-    webDist: env.WEB_DIST ?? null,
+    webDist: optional(env.WEB_DIST),
     line: {
       channelSecret: optional(env.LINE_CHANNEL_SECRET),
       accessToken: optional(env.LINE_CHANNEL_ACCESS_TOKEN),

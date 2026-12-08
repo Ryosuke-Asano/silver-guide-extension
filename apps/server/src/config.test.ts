@@ -54,3 +54,12 @@ describe("loadConfig: LINE and retention", () => {
     expect(() => loadConfig({ SESSION_TTL_HOURS: "-1" })).toThrow(/SESSION_TTL_HOURS/);
   });
 });
+
+describe("loadConfig: empty values from .env", () => {
+  it("treats empty strings as unset", () => {
+    const c = loadConfig({ PORT: "", APP_ORIGIN: "", DATABASE_PATH: "", WEB_DIST: "", ALLOW_FICTIONAL_GUIDES: "", ALLOWLIST_PATH: "", LINE_CHANNEL_SECRET: " " });
+    expect(c).toMatchObject({ port: 8787, appOrigin: "http://localhost:8787", webDist: null, allowFictional: true });
+    expect(c.databasePath.replace(/\\/g, "/")).toMatch(/data\/silver-guide\.sqlite$/);
+    expect(c.line.channelSecret).toBeNull();
+  });
+});
