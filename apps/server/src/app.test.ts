@@ -240,3 +240,15 @@ describe("client events", () => {
     expect((await c.post("/api/events", { name: "link_copied", code: "zzzzzzzzzz" })).status).toBe(400);
   });
 });
+
+describe("search engines", () => {
+  it("asks crawlers not to index or follow anything", async () => {
+    const { app } = setup();
+    const robots = await app.request("/robots.txt");
+    expect(robots.status).toBe(200);
+    expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+    for (const path of ["/health", "/p/zzzzzzzzzz", "/api/guides/zzzzzzzzzz", "/nope"]) {
+      expect((await app.request(path)).headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
+    }
+  });
+});

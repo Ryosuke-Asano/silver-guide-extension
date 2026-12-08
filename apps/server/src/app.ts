@@ -44,6 +44,13 @@ export function createApp(deps: AppDeps) {
 
   app.use("*", secureHeaders({ referrerPolicy: "no-referrer", xFrameOptions: "DENY" }));
 
+  // 検索エンジンに載せない。ガイドは家族から届いたリンクで開くもので、検索で見つける前提にしない。
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Robots-Tag", "noindex, nofollow");
+  });
+  app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));
+
   // 稼働確認。認証情報・本文・内部エラーを返さない。
   app.get("/health", (c) => c.json({ status: "ok", schemaVersion: SUPPORTED_SCHEMA_VERSION }));
 
