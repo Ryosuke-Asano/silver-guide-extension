@@ -13,11 +13,13 @@
 
 ## 実装状況
 
-段階2（一連の画面）まで。
+段階3（実LINEへの入口）のコードまで。
 
 - 段階1：スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
 - 段階2：依頼者向けの Web 画面（URL入力・状態表示・共有）、SQLite への保存、承認CLI、公開ガイドページ、開発用の LINE 風プレビューがあります。
-- 変換は、開発用の架空ガイドを返す fixture Compiler で代用しています。実ページの取得・LLM・実 LINE 接続はまだありません。
+- 段階3：LINE Webhook（署名検証・重複除去・再起動後の処理）、本人のセッション保存と24時間後の削除、開始コード、ガイドページから LINE への導線、LIFF の完了画面、評価用の開始コードと研究用記録があります。
+- **実際の LINE・公開先・スマートフォンでは、まだ確認していません**（LINE の値は `.env` に入れるまで「設定待ち」で動きます）。手順は [docs/deploy.md](docs/deploy.md)。
+- 変換は、開発用の架空ガイドを返す fixture Compiler で代用しています。実ページの取得と LLM は段階4です。
 
 要件ごとの状況は [docs/verification.md](docs/verification.md) に記録しています。
 
@@ -40,9 +42,12 @@ pnpm install --frozen-lockfile
 | `pnpm dev:server` | Hono サーバーを `http://localhost:8787` で起動（`PORT` で変更可） |
 | `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
 | `pnpm play [moving\|certificate]` | 架空ガイドの会話をターミナルで試す。番号でボタン、それ以外は文字として送る（開発用。LINE の検証ではない） |
-
 | `pnpm guide <list\|review\|approve\|reject\|revoke>` | ガイドの承認CLI（チーム担当者用）。`approve` などには `--by <担当者名>` が必要 |
+| `pnpm research <issue\|export>` | 評価用の開始コードの発行と、研究用記録の CSV 出力（研究担当者用、D-04） |
+| `pnpm start` | ビルド済みサーバーを起動（リポジトリ直下の `.env` を読み込む） |
 | `pnpm test:e2e` | ビルドしてから Playwright で一巡を試す。初回は `pnpm exec playwright install chromium` が必要 |
+
+設定は `.env.example` をコピーして `.env` を作り、値を入れます（`.env` は Git に入りません）。VS Code の F5 と `pnpm start` は `.env` を自動で読み込みます。
 
 ## 手元で一巡を試す
 
