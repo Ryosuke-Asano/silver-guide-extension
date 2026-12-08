@@ -65,7 +65,7 @@ const app = createApp({
       verify: config.line.loginChannelId ? createIdTokenVerifier({ channelId: config.line.loginChannelId }) : null,
     });
     if (config.devPreview) registerDevPreview(a, { store, now: Date.now, newId: randomUUID });
-    if (config.webDist) registerStatic(a, config.webDist);
+    if (config.webDist) registerStatic(a, config.webDist, { devPreview: config.devPreview });
   },
 });
 
