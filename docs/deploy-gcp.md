@@ -185,3 +185,4 @@ LINE は `https://` の固定の住所にしか転送しないため、ドメイ
 | Bot が返事をしない | 起動ログが `line: webhook=on reply=live` になっているか。「Webhookの利用」がオンか。応答設定で自動応答がオフか |
 | ビルドの途中で止まる | メモリ不足の可能性。`free -h` でスワップがあるか確認し、セットアップスクリプトをもう一度実行する |
 | 完了画面に「本人の確認ができませんでした」 | `LINE_LOGIN_CHANNEL_ID` が正しいか。LINE Login チャネルが Messaging API と同じプロバイダーか。テスターに追加したか |
+| メモのリンクを押すと LINE の画面で「400 Bad Request」「This channel is now developing status. User need to have developer role.」 | LINE Login チャネルが「開発中」で、開いた LINE アカウントに権限がない。「権限設定」でそのアカウントをテスターに招待し、スマートフォンの LINE アカウントで承認する。参加者に使ってもらう前には、チャネルを「公開」に切り替える（2026-12-09 に実際に発生・この方法で解消） |

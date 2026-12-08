@@ -140,6 +140,22 @@ CI（GitHub Actions）は push 前のため未実行。
 - コピーした `.env.example` の空欄が既定値を上書きし、ガイドURLの基点が空になる・開発時に架空ガイドを公開できなくなる問題（`b24ce88`）。
 - ボタンに含めるセッション識別子を8文字から12文字に延ばした（試験用IDで重なったことで、識別子の短さに気づいたため）。
 
+## 実接続・実機での確認（Google Cloud 配備）
+
+2026-12-09。公開先 `https://silver-guide.duckdns.org`（Google Cloud Compute Engine e2-micro・us-west1-b・Debian 12、[deploy-gcp.md](deploy-gcp.md) のスクリプトで構築）、配備コミット `01160b2`、試験運用モード（架空ガイド `dev_sakura_moving`）。LINE チャネルは Messaging API・LINE Login とも作成済みで、LINE Login チャネルは「開発中」。
+
+| 確認 | 区分 | 結果 | 記録 |
+| --- | --- | --- | --- |
+| HTTPS と稼働確認 | 実接続 | 合格 | Let's Encrypt の証明書（`CN=silver-guide.duckdns.org`）、`/health` が正常応答 |
+| 公開範囲 | 実接続 | 合格 | 外部から確認：署名なし Webhook は 401、ID トークンなしの完了画面 API は 400、偽トークンは 401、開発用プレビューは画面・API とも 404、`/robots.txt` と `X-Robots-Tag: noindex, nofollow` |
+| LINE の Webhook「検証」（SG-08） | 実接続 | 合格 | LINE Developers の「検証」が成功（ユーザー報告） |
+| LINE での会話から L2 メモまで（SG-07・SG-15） | 実機 | 合格（大まかな一巡） | スマートフォンの LINE で、開始から窓口メモの受け取りまで動作（ユーザー報告） |
+| 完了画面（LIFF）の表示（SG-15・SG-16） | 実機 | 合格（テスター追加後） | 当初は LINE の認証画面で `400 Bad Request` / "This channel is now developing status. User need to have developer role." となった。原因は、LINE Login チャネルが「開発中」で、スマートフォンの LINE アカウントに権限がなかったこと（サーバーへ到達する前の段階）。そのアカウントを「権限設定」でテスターに追加した後は、メモが表示された |
+
+**まだ記録していないこと**：実機の OS・版、LINE の版、友だち追加の前後、ガイドページから LINE への自動遷移の成否、「リンクから始めるまで」の操作数（SG-07、[deploy.md](deploy.md) §5 の様式で記録する）。iOS と Android の両方での確認。
+
+**パイロット前に必要なこと**：LINE Login チャネルを「公開」に切り替える（開発中のままでは、Admin・テスター以外の参加者は完了画面を開けない）。
+
 ## その他の SG 要件
 
 SG-03（Compiler・実LLM）、SG-13（実LLM）、SG-14（実機での読みやすさ）は段階4・5で確認します。
