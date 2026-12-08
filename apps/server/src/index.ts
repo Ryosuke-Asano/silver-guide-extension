@@ -10,6 +10,8 @@ import { ConversionService } from "./services/conversions.ts";
 import { loadAllowlist } from "./sources/allowlist.ts";
 import { SessionStore } from "./db/session-store.ts";
 import { createLineApiClient, createMockLineClient } from "./line/client.ts";
+import { createIdTokenVerifier } from "./line/id-token.ts";
+import { registerLiff } from "./line/liff.ts";
 import { LineProcessor } from "./line/processor.ts";
 import { registerLineWebhook } from "./line/webhook.ts";
 import { ResearchLog } from "./services/research.ts";
@@ -55,6 +57,13 @@ const app = createApp({
   now: Date.now,
   extend: (a) => {
     registerLineWebhook(a, { channelSecret: config.line.channelSecret, accept: (body) => processor.accept(body) });
+    registerLiff(a, {
+      sessions,
+      store,
+      now: Date.now,
+      liffId: config.line.liffId,
+      verify: config.line.loginChannelId ? createIdTokenVerifier({ channelId: config.line.loginChannelId }) : null,
+    });
     if (config.devPreview) registerDevPreview(a, { store, now: Date.now, newId: randomUUID });
     if (config.webDist) registerStatic(a, config.webDist);
   },
