@@ -48,6 +48,7 @@ const app = createApp({
   conversions,
   appOrigin: config.appOrigin,
   devPreview: config.devPreview,
+  lineBotBasicId: config.line.botBasicId,
   secureCookies: config.appOrigin.startsWith("https://"),
   now: Date.now,
   extend: (a) => {

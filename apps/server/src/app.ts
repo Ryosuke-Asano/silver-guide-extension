@@ -22,6 +22,8 @@ export interface AppDeps {
   conversions: ConversionService;
   appOrigin: string;
   devPreview: boolean;
+  /** LINE 公式アカウントのベーシックID。未設定ならガイドページの LINE 導線は「準備中」。 */
+  lineBotBasicId?: string | null;
   secureCookies: boolean;
   now: () => number;
   /** 変換処理の実行方法（既定は非同期に実行）。試験で差し替える。 */
@@ -98,7 +100,11 @@ export function createApp(deps: AppDeps) {
     if (found.kind !== "available") return c.html(notFoundPage(), 404);
     // ページを開いたことは開始（L0）ではない。
     deps.store.audit("guide_page_viewed", deps.now(), { guideId: found.row.guideId, guideVersion: found.row.version });
-    return c.html(guidePage(found.summary, { devPreview: deps.devPreview }));
+    const evalParam = c.req.query("e");
+    const evalToken = evalParam && /^E-[A-Z0-9]{6}$/.test(evalParam) ? evalParam : null;
+    return c.html(
+      guidePage(found.summary, { devPreview: deps.devPreview, lineBotBasicId: deps.lineBotBasicId ?? null, evalToken }),
+    );
   });
 
   app.post("/api/events", bodyLimit({ maxSize: 1024, onError: (c) => c.json({ error: "too_large" }, 413) }), async (c) => {
