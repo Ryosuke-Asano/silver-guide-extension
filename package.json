@@ -14,7 +14,8 @@
     "build": "pnpm -r build",
     "play": "pnpm --filter @silver-guide/playground play",
     "guide": "pnpm --filter @silver-guide/server guide",
-    "test:e2e": "pnpm build && playwright test"
+    "test:e2e": "pnpm build && playwright test",
+    "research": "pnpm --filter @silver-guide/server research"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

@@ -12,6 +12,7 @@ import { SessionStore } from "./db/session-store.ts";
 import { createLineApiClient, createMockLineClient } from "./line/client.ts";
 import { LineProcessor } from "./line/processor.ts";
 import { registerLineWebhook } from "./line/webhook.ts";
+import { ResearchLog } from "./services/research.ts";
 import { startPurgeJob } from "./services/retention.ts";
 import { registerDevPreview } from "./http/dev-preview.ts";
 import { registerStatic } from "./http/static.ts";
@@ -41,6 +42,7 @@ const processor = new LineProcessor({
   newId: randomUUID,
   ttlMs: config.sessionTtlMs,
   liffUrl: config.line.liffId ? `https://liff.line.me/${config.line.liffId}` : null,
+  research: new ResearchLog(db),
 });
 
 const app = createApp({

@@ -104,6 +104,26 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX line_inbox_pending ON line_inbox (status, received_at);
   CREATE INDEX line_inbox_by_expiry ON line_inbox (expires_at);
   `,
+  `
+  -- 研究用記録（D-04）。運用の監査ログとは別に扱う。参加者との対応表はサーバーに置かない。
+  CREATE TABLE research_codes (
+    token      TEXT PRIMARY KEY,
+    guide_id   TEXT NOT NULL,
+    issued_at  INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+  );
+
+  CREATE TABLE research_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    token         TEXT NOT NULL REFERENCES research_codes (token),
+    name          TEXT NOT NULL,
+    guide_id      TEXT NOT NULL,
+    guide_version INTEGER NOT NULL,
+    at            INTEGER NOT NULL
+  );
+  CREATE INDEX research_events_by_token ON research_events (token, at);
+  `,
 ];
 
 export function openDatabase(path: string): Database {
