@@ -151,6 +151,7 @@ CI（GitHub Actions）は push 前のため未実行。
 | LINE の Webhook「検証」（SG-08） | 実接続 | 合格 | LINE Developers の「検証」が成功（ユーザー報告） |
 | LINE での会話から L2 メモまで（SG-07・SG-15） | 実機 | 合格（大まかな一巡） | スマートフォンの LINE で、開始から窓口メモの受け取りまで動作（ユーザー報告） |
 | 完了画面（LIFF）の表示（SG-15・SG-16） | 実機 | 合格（テスター追加後） | 当初は LINE の認証画面で `400 Bad Request` / "This channel is now developing status. User need to have developer role." となった。原因は、LINE Login チャネルが「開発中」で、スマートフォンの LINE アカウントに権限がなかったこと（サーバーへ到達する前の段階）。そのアカウントを「権限設定」でテスターに追加した後は、メモが表示された |
+| 更新スクリプトと `sudo sg reset-demo`（`09fbc61`） | 実接続 | 合格 | サーバーで `update.sh` による更新、`reset-demo` による全消去と空の DB での再起動、その後のデモの一巡を確認（ユーザー報告） |
 
 **まだ記録していないこと**：実機の OS・版、LINE の版、友だち追加の前後、ガイドページから LINE への自動遷移の成否、「リンクから始めるまで」の操作数（SG-07、[deploy.md](deploy.md) §5 の様式で記録する）。iOS と Android の両方での確認。
 
