@@ -28,7 +28,14 @@ describe("loadConfig", () => {
 
   it("requires https and an existing allowlist in production", () => {
     expect(() => loadConfig({ NODE_ENV: "production", ALLOWLIST_PATH: __filename, APP_ORIGIN: "http://x.example" })).toThrow(/https/);
-    expect(() => loadConfig({ NODE_ENV: "production", APP_ORIGIN: "https://x.example" })).toThrow(/allowlist not found/);
+    expect(() =>
+      loadConfig({ NODE_ENV: "production", ALLOWLIST_PATH: "/nonexistent/allowed-sources.json", APP_ORIGIN: "https://x.example" }),
+    ).toThrow(/allowlist not found/);
+  });
+
+  it("uses the real-page allowlist by default in production", () => {
+    const c = loadConfig({ NODE_ENV: "production", APP_ORIGIN: "https://x.example" });
+    expect(c.allowlistPath.replace(/\\/g, "/")).toMatch(/apps\/server\/config\/allowed-sources\.json$/);
   });
 
   it("does not allow fictional guides in production by default", () => {
