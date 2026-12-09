@@ -43,6 +43,7 @@ pnpm install --frozen-lockfile
 | `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
 | `pnpm play [moving\|certificate]` | 架空ガイドの会話をターミナルで試す。番号でボタン、それ以外は文字として送る（開発用。LINE の検証ではない） |
 | `pnpm guide <list\|review\|approve\|reject\|revoke>` | ガイドの承認CLI（チーム担当者用）。`approve` などには `--by <担当者名>` が必要 |
+| `pnpm source inspect <URL> [--save <フォルダー>]` | 許可リストの実在ページを1回取得し、フォームの項目と本文の要約を表示（承認担当・正解データ作成者用）。繰り返し実行しない |
 | `pnpm research <issue\|export>` | 評価用の開始コードの発行と、研究用記録の CSV 出力（研究担当者用、D-04） |
 | `pnpm start` | ビルド済みサーバーを起動（リポジトリ直下の `.env` を読み込む） |
 | `pnpm test:e2e` | ビルドしてから Playwright で一巡を試す。初回は `pnpm exec playwright install chromium` が必要 |
