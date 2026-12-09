@@ -30,7 +30,14 @@ const compiler: Compiler = config.allowFictional
   ? createFixtureCompiler(DEV_GUIDES)
   : async () => ({ kind: "unsupported", reason: "compiler_not_configured" });
 
-const conversions = new ConversionService({ store, compiler, allowlist, now: Date.now, newId: randomUUID });
+const conversions = new ConversionService({
+  store,
+  compiler,
+  allowlist,
+  now: Date.now,
+  newId: randomUUID,
+  ...(config.autoPublish ? { autoPublish: { allowFictional: config.allowFictional } } : {}),
+});
 
 // アクセストークンがなければ、返信は記録するだけのモックにする（実LINEの検証にはならない）。
 const lineClient = config.line.accessToken
@@ -80,7 +87,7 @@ void processor.drain();
 
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`silver-guide server listening on http://localhost:${info.port}`);
-  console.log(`  origin=${config.appOrigin} allowlist=${allowlist.urls.length} devPreview=${config.devPreview} fictional=${config.allowFictional}`);
+  console.log(`  origin=${config.appOrigin} allowlist=${allowlist.urls.length} devPreview=${config.devPreview} fictional=${config.allowFictional} autoPublish=${config.autoPublish}`);
   console.log(
     `  line: webhook=${config.line.channelSecret ? "on" : "設定待ち"} reply=${lineClient.mode} liff=${config.line.liffId ? "on" : "設定待ち"}`,
   );

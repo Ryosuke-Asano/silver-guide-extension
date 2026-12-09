@@ -1,7 +1,9 @@
 import { fileURLToPath } from "node:url";
+import type { Compiler } from "@silver-guide/compiler";
 import { SAKURA_MOVING } from "@silver-guide/fixtures";
 import { describe, expect, it } from "vitest";
 import { createAllowlist, loadAllowlist } from "../sources/allowlist.ts";
+import { ConversionService } from "./conversions.ts";
 import { MOVING_URL, testDeps } from "../test-support.ts";
 
 const OWNER = "owner-token-a";
@@ -167,5 +169,61 @@ describe("ConversionService", () => {
     await convert(t, MOVING_URL);
     const raw = JSON.stringify(t.store.db.prepare("SELECT * FROM conversions").all());
     expect(raw).not.toContain(OWNER);
+  });
+});
+
+describe("automatic publication (D-11)", () => {
+  const auto = (extra: { compiler?: Compiler } = {}) =>
+    testDeps({ autoPublish: { allowFictional: true, newCode: () => "autocode23" }, ...extra });
+
+  it("publishes a candidate that passes validation without human approval", async () => {
+    const t = auto();
+    const view = await convert(t, MOVING_URL);
+    expect(view).toMatchObject({ status: "available", guide: { code: "autocode23", version: 1 } });
+    expect(t.store.getVersion(SAKURA_MOVING.guideId, 1)).toMatchObject({
+      status: "published",
+      decidedBy: "自動公開（検査合格・人の確認なし）",
+    });
+    expect(t.store.auditEvents().map((e) => e.name)).toEqual(["candidate_created", "guide_published"]);
+  });
+
+  it("keeps a candidate with validation errors unpublished", async () => {
+    const broken = { ...SAKURA_MOVING, unresolved: [{ target: "手数料", note: "原文に記載なし", required: true }] };
+    const t = auto({
+      compiler: async () => ({ kind: "compiled", guide: broken, snapshots: {}, origin: "fixture" }),
+    });
+    const view = await convert(t, MOVING_URL);
+    expect(view.status).toBe("awaiting_review");
+    expect(t.store.getVersion(SAKURA_MOVING.guideId, 1)?.status).toBe("candidate");
+  });
+
+  it("does not publish fictional guides where they are not allowed (production)", async () => {
+    const t = testDeps({ autoPublish: { allowFictional: false } });
+    expect((await convert(t, MOVING_URL)).status).toBe("awaiting_review");
+  });
+
+  it("publishes a pending candidate left from before when it is requested again", async () => {
+    const manual = testDeps();
+    await convert(manual, MOVING_URL);
+    expect(manual.store.getVersion(SAKURA_MOVING.guideId, 1)?.status).toBe("candidate");
+    const autoService = new ConversionService({
+      store: manual.store,
+      compiler: manual.compiler,
+      allowlist: manual.allowlist,
+      now: manual.now,
+      newId: () => "id-auto",
+      autoPublish: { allowFictional: true, newCode: () => "autocode23" },
+    });
+    const r = autoService.request(OWNER, MOVING_URL);
+    await autoService.process(r.id);
+    expect(autoService.view(r.id, OWNER)?.status).toBe("available");
+  });
+
+  it("publishes a new version automatically after the old one was revoked", async () => {
+    const t = auto();
+    await convert(t, MOVING_URL);
+    t.store.revokeVersion(SAKURA_MOVING.guideId, 1, "担当A", t.now(), "原文の更新");
+    const again = await convert(t, MOVING_URL);
+    expect(again).toMatchObject({ status: "available", guide: { version: 2, code: "autocode23" } });
   });
 });

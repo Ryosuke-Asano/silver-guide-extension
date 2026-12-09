@@ -15,6 +15,8 @@ export interface ServerConfig {
   devPreview: boolean;
   /** 架空ガイドの承認・公開を許すか。本番では許さない。 */
   allowFictional: boolean;
+  /** 検査に通ったガイドを人の承認なしで公開する（D-11。既定は有効、AUTO_PUBLISH=0 で無効）。 */
+  autoPublish: boolean;
   /** ビルド済みWeb（apps/web/dist）を配信する場合のパス。 */
   webDist: string | null;
   /** LINE の設定。未設定の項目は null（「設定待ち」）。 */
@@ -69,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowlistPath,
     devPreview,
     allowFictional,
+    autoPublish: optional(env.AUTO_PUBLISH) === null ? true : optional(env.AUTO_PUBLISH) === "1",
     webDist: optional(env.WEB_DIST),
     line: {
       channelSecret: optional(env.LINE_CHANNEL_SECRET),

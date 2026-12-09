@@ -70,3 +70,12 @@ describe("loadConfig: empty values from .env", () => {
     expect(c.line.channelSecret).toBeNull();
   });
 });
+
+describe("loadConfig: automatic publication (D-11)", () => {
+  it("publishes automatically by default and can be turned off", () => {
+    expect(loadConfig({}).autoPublish).toBe(true);
+    expect(loadConfig({ AUTO_PUBLISH: "" }).autoPublish).toBe(true);
+    expect(loadConfig({ AUTO_PUBLISH: "0" }).autoPublish).toBe(false);
+    expect(loadConfig({ AUTO_PUBLISH: "1" }).autoPublish).toBe(true);
+  });
+});

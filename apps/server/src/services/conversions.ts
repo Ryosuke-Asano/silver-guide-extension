@@ -4,7 +4,11 @@ import { contentHash, sha256Hex, validateGuide } from "@silver-guide/schema";
 import { transaction } from "../db/database.ts";
 import type { ConversionRow, Store } from "../db/store.ts";
 import type { Allowlist } from "../sources/allowlist.ts";
+import { approve } from "./approval.ts";
 import { toSummary, type GuideSummary } from "./guides.ts";
+
+/** 自動公開のときに承認者として記録する名前（D-11）。 */
+export const AUTO_PUBLISHER = "自動公開（検査合格・人の確認なし）";
 
 /** 依頼者に見せる変換状態（引き継ぎ資料 §9 の6種類）。 */
 export type ConversionStatus = "processing" | "awaiting_review" | "available" | "unsupported" | "failed" | "withdrawn";
@@ -25,6 +29,11 @@ export interface ConversionDeps {
   allowlist: Allowlist;
   now: () => number;
   newId: () => string;
+  /**
+   * 検査に通った候補を、人の承認なしで公開する（D-11）。省略時は公開しない（人の承認が必要）。
+   * allowFictional が false（本番）なら、架空ガイドは公開しない。
+   */
+  autoPublish?: { allowFictional: boolean; newCode?: () => string };
 }
 
 export const hashOwnerToken = (token: string): string => createHash("sha256").update(token).digest("hex");
@@ -56,7 +65,8 @@ export class ConversionService {
 
   /**
    * 変換を進める。有効な公開版や確認待ちの候補があれば再利用し、なければ Compiler で候補を作る。
-   * 候補は必ず candidate として保存し、公開は承認CLIだけが行う。
+   * 候補は candidate として保存する。自動公開が有効なら、検査に通った候補をその場で公開する（D-11）。
+   * 無効なら、公開は承認CLIだけが行う。
    */
   async process(id: string): Promise<void> {
     const { store, compiler } = this.deps;
@@ -67,6 +77,7 @@ export class ConversionService {
     const reusable = store.publishedBySource(url) ?? candidateFor(store, url);
     if (reusable) {
       store.updateConversion(id, { state: "linked", guideId: reusable.guideId, guideVersion: reusable.version }, this.deps.now());
+      if (reusable.status === "candidate") await this.tryAutoPublish(reusable.guideId, reusable.version);
       return;
     }
 
@@ -101,7 +112,7 @@ export class ConversionService {
       Object.entries(result.snapshots).map(async ([sourceId, body]) => [sourceId, body, await sha256Hex(body)] as const),
     );
     const at = this.deps.now();
-    transaction(store.db, () => {
+    const version = transaction(store.db, () => {
       store.ensureGuide(guide.guideId, at);
       const version = store.nextVersion(guide.guideId);
       store.insertVersion({
@@ -117,7 +128,24 @@ export class ConversionService {
       for (const [sourceId, body, sha] of snapshotHashes) store.insertSnapshot(guide.guideId, version, sourceId, sha, body);
       store.audit("candidate_created", at, { guideId: guide.guideId, guideVersion: version });
       store.updateConversion(id, { state: "linked", guideId: guide.guideId, guideVersion: version }, at);
+      return version;
     });
+    await this.tryAutoPublish(guide.guideId, version);
+  }
+
+  /** 自動公開が有効なら、検査（error 0件）と内容ハッシュを確かめて公開する。通らなければ候補のまま残す。 */
+  private async tryAutoPublish(guideId: string, version: number): Promise<void> {
+    const auto = this.deps.autoPublish;
+    if (!auto) return;
+    await approve(
+      {
+        store: this.deps.store,
+        now: this.deps.now,
+        allowFictional: auto.allowFictional,
+        ...(auto.newCode ? { newCode: auto.newCode } : {}),
+      },
+      { guideId, version, by: AUTO_PUBLISHER, note: "自動の公開前検査に合格（D-11）" },
+    );
   }
 
   /** 依頼した本人（同じ Cookie）だけが見られる。他人の依頼は存在しないものとして扱う。 */
