@@ -3,12 +3,14 @@
 #   sudo sg guide list
 #   sudo sg guide approve <guideId> <版> --by <担当者名>
 #   sudo sg research issue <guideId> --count 3
+#   sudo sg reset-demo        デモ用のデータを全部消して戻す（試験運用モード専用）
 set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "sudo を付けて実行してください" >&2; exit 1; }
 case "${1:-}" in
   guide | research) ;;
-  *) echo "使い方: sudo sg <guide|research> ..." >&2; exit 2 ;;
+  reset-demo) shift; exec bash /opt/silver-guide/deploy/gcp/reset-demo.sh "$@" ;;
+  *) echo "使い方: sudo sg <guide|research|reset-demo> ..." >&2; exit 2 ;;
 esac
-[ "$(id -u)" -eq 0 ] || { echo "sudo を付けて実行してください" >&2; exit 1; }
 exec sudo -u silverguide -H bash -c '
   set -a; . /etc/silver-guide/env; set +a
   cd /opt/silver-guide

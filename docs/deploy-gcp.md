@@ -158,6 +158,7 @@ LINE は `https://` の固定の住所にしか転送しないため、ドメイ
 | ログを見る | `sudo journalctl -u silver-guide -f`（Ctrl+C で終了） |
 | ガイドの一覧・承認・失効 | `sudo sg guide list` ／ `approve` ／ `revoke` |
 | 評価用コードの発行 | `sudo sg research issue dev_sakura_moving --count 3` |
+| デモをまっさらにやり直す（試験運用モード専用） | `sudo sg reset-demo`（消える件数を表示し、`yes` と入力すると実行。本番モードや実在ページのガイドがあるときは中止） |
 | 設定を変える | `sudo nano /etc/silver-guide/env` → `sudo systemctl restart silver-guide` |
 | コードを最新にする | `sudo bash /opt/silver-guide/deploy/gcp/update.sh` |
 | しばらく使わない | VM を「停止」する（ディスクは残る） |
