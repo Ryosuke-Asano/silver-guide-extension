@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, getConversion, requestConversion, type ConversionView } from "./api.ts";
 import { formatIsoDate, reasonText, STATUS_LABELS } from "./labels.ts";
+import { nextPollDelay } from "./polling.ts";
 import { SharePanel } from "./SharePanel.tsx";
-
-const POLL_MS = { processing: 1500, awaiting_review: 5000 } as const;
 
 const readConversionId = () => new URLSearchParams(window.location.search).get("c");
 
@@ -21,6 +20,7 @@ export function RequesterPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | null>(null);
+  const attempts = useRef(0);
 
   const load = async (id: string) => {
     try {
@@ -44,8 +44,12 @@ export function RequesterPage() {
 
   useEffect(() => {
     if (timer.current) window.clearTimeout(timer.current);
-    if (view && (view.status === "processing" || view.status === "awaiting_review")) {
-      timer.current = window.setTimeout(() => void load(view.id), POLL_MS[view.status]);
+    const delay = view ? nextPollDelay(view.status, attempts.current) : null;
+    if (view && delay !== null) {
+      timer.current = window.setTimeout(() => {
+        attempts.current += 1;
+        void load(view.id);
+      }, delay);
     }
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
@@ -58,6 +62,7 @@ export function RequesterPage() {
     setBusy(true);
     setError(null);
     try {
+      attempts.current = 0;
       const created = await requestConversion(url.trim());
       rememberConversionId(created.id);
       setView(created);

@@ -71,6 +71,59 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX audit_events_by_time ON audit_events (at);
   `,
+  `
+  -- 本人のセッション。LINE user ID・回答・メモは個人情報で、expires_at に削除する。
+  CREATE TABLE line_sessions (
+    session_id     TEXT PRIMARY KEY,
+    line_user_id   TEXT NOT NULL,
+    guide_id       TEXT NOT NULL,
+    guide_version  INTEGER NOT NULL,
+    status         TEXT NOT NULL,
+    state          TEXT NOT NULL,
+    memo           TEXT,
+    research_token TEXT,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL,
+    expires_at     INTEGER NOT NULL
+  );
+  CREATE INDEX line_sessions_by_user ON line_sessions (line_user_id, updated_at);
+  CREATE INDEX line_sessions_by_expiry ON line_sessions (expires_at);
+
+  -- Webhook の受信箱。event_id で重複を除く。本文は処理後に消し、ID だけを期限まで残す。
+  CREATE TABLE line_inbox (
+    event_id     TEXT PRIMARY KEY,
+    line_user_id TEXT,
+    payload      TEXT,
+    status       TEXT NOT NULL CHECK (status IN ('pending', 'processed', 'failed', 'skipped')),
+    reply_status TEXT CHECK (reply_status IN ('sent', 'failed', 'mock', 'none')),
+    error        TEXT,
+    received_at  INTEGER NOT NULL,
+    processed_at INTEGER,
+    expires_at   INTEGER NOT NULL
+  );
+  CREATE INDEX line_inbox_pending ON line_inbox (status, received_at);
+  CREATE INDEX line_inbox_by_expiry ON line_inbox (expires_at);
+  `,
+  `
+  -- 研究用記録（D-04）。運用の監査ログとは別に扱う。参加者との対応表はサーバーに置かない。
+  CREATE TABLE research_codes (
+    token      TEXT PRIMARY KEY,
+    guide_id   TEXT NOT NULL,
+    issued_at  INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+  );
+
+  CREATE TABLE research_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    token         TEXT NOT NULL REFERENCES research_codes (token),
+    name          TEXT NOT NULL,
+    guide_id      TEXT NOT NULL,
+    guide_version INTEGER NOT NULL,
+    at            INTEGER NOT NULL
+  );
+  CREATE INDEX research_events_by_token ON research_events (token, at);
+  `,
 ];
 
 export function openDatabase(path: string): Database {
@@ -78,6 +131,8 @@ export function openDatabase(path: string): Database {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
+  // 削除した個人情報がファイル内に残らないよう、削除時に領域を上書きする。
+  db.exec("PRAGMA secure_delete = ON");
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
   migrate(db);
   return db;

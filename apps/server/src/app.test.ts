@@ -16,7 +16,9 @@ function setup(options: { devPreview?: boolean } = {}) {
     devPreview: options.devPreview ?? false,
     secureCookies: true,
     now: t.now,
-    runInBackground: (task) => tasks.push(task),
+    runInBackground: (task) => {
+      tasks.push(task);
+    },
   });
   const flush = async () => {
     for (const task of tasks.splice(0)) await task();
@@ -238,5 +240,57 @@ describe("client events", () => {
       expect((await c.post("/api/events", { name, code: "abcdefgh23" })).status).toBe(400);
     }
     expect((await c.post("/api/events", { name: "link_copied", code: "zzzzzzzzzz" })).status).toBe(400);
+  });
+});
+
+describe("search engines", () => {
+  it("asks crawlers not to index or follow anything", async () => {
+    const { app } = setup();
+    const robots = await app.request("/robots.txt");
+    expect(robots.status).toBe(200);
+    expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+    for (const path of ["/health", "/p/zzzzzzzzzz", "/api/guides/zzzzzzzzzz", "/nope"]) {
+      expect((await app.request(path)).headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
+    }
+  });
+});
+
+describe("conversion response timing", () => {
+  function setupWith(runInBackground: (task: () => Promise<void>) => Promise<void> | void, conversionWaitMs?: number) {
+    const t = testDeps({ autoPublish: { allowFictional: true, newCode: () => "fastcode23" } });
+    const app = createApp({
+      store: t.store,
+      conversions: t.conversions,
+      appOrigin: "https://silver-guide.example",
+      devPreview: false,
+      secureCookies: true,
+      now: t.now,
+      runInBackground,
+      ...(conversionWaitMs !== undefined ? { conversionWaitMs } : {}),
+    });
+    return client(app);
+  }
+
+  it("returns the finished result when the conversion completes quickly", async () => {
+    const c = setupWith((task) => task());
+    const view = await (await c.post("/api/conversions", { url: MOVING_URL })).json();
+    expect(view).toMatchObject({
+      status: "available",
+      guide: { code: "fastcode23" },
+      shareUrl: "https://silver-guide.example/p/fastcode23",
+    });
+  });
+
+  it("answers 処理中 when the conversion takes longer than the wait", async () => {
+    let release: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const c = setupWith(() => slow, 20);
+    const started = Date.now();
+    const view = await (await c.post("/api/conversions", { url: MOVING_URL })).json();
+    expect(view).toMatchObject({ status: "processing" });
+    expect(Date.now() - started).toBeLessThan(1000);
+    release();
   });
 });

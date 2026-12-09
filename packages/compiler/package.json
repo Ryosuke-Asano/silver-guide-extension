@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@silver-guide/schema": "workspace:*"
+    "@silver-guide/schema": "workspace:*",
+    "linkedom": "0.18.15"
   },
   "devDependencies": {
     "@silver-guide/fixtures": "workspace:*"

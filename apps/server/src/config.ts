@@ -15,36 +15,73 @@ export interface ServerConfig {
   devPreview: boolean;
   /** 架空ガイドの承認・公開を許すか。本番では許さない。 */
   allowFictional: boolean;
+  /** 検査に通ったガイドを人の承認なしで公開する（D-11。既定は有効、AUTO_PUBLISH=0 で無効）。 */
+  autoPublish: boolean;
   /** ビルド済みWeb（apps/web/dist）を配信する場合のパス。 */
   webDist: string | null;
+  /** LINE の設定。未設定の項目は null（「設定待ち」）。 */
+  line: {
+    channelSecret: string | null;
+    accessToken: string | null;
+    botBasicId: string | null;
+    loginChannelId: string | null;
+    liffId: string | null;
+  };
+  /** セッション・受信データの保存期間（D-01 初期案：作成から24時間）。 */
+  sessionTtlMs: number;
+  /** 監査ログ・変換履歴の保存期間（90日）。 */
+  auditRetentionMs: number;
+  purgeIntervalMs: number;
+}
+
+const optional = (v: string | undefined) => (v && v.trim().length > 0 ? v.trim() : null);
+
+function positiveNumber(name: string, raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`invalid ${name}: ${raw}`);
+  return n;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const production = env.NODE_ENV === "production";
-  const port = Number(env.PORT ?? 8787);
+  const port = Number(optional(env.PORT) ?? 8787);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`invalid PORT: ${env.PORT}`);
 
   const devPreview = env.DEV_PREVIEW === "1";
   if (production && devPreview) throw new Error("DEV_PREVIEW must not be enabled in production");
 
-  const allowFictional = env.ALLOW_FICTIONAL_GUIDES === undefined ? !production : env.ALLOW_FICTIONAL_GUIDES === "1";
+  // .env の空欄は「未設定」として扱う。
+  const fictionalFlag = optional(env.ALLOW_FICTIONAL_GUIDES);
+  const allowFictional = fictionalFlag === null ? !production : fictionalFlag === "1";
   if (production && allowFictional) throw new Error("ALLOW_FICTIONAL_GUIDES must not be enabled in production");
 
   const allowlistPath =
-    env.ALLOWLIST_PATH ?? fromServerRoot(production ? "config/allowed-sources.json" : "config/allowed-sources.dev.json");
+    optional(env.ALLOWLIST_PATH) ?? fromServerRoot(production ? "config/allowed-sources.json" : "config/allowed-sources.dev.json");
   if (!existsSync(allowlistPath)) throw new Error(`allowlist not found: ${allowlistPath}`);
 
-  const appOrigin = (env.APP_ORIGIN ?? `http://localhost:${port}`).replace(/\/+$/, "");
+  const appOrigin = (optional(env.APP_ORIGIN) ?? `http://localhost:${port}`).replace(/\/+$/, "");
   if (production && !appOrigin.startsWith("https://")) throw new Error("APP_ORIGIN must be https in production");
 
   return {
     production,
     port,
     appOrigin,
-    databasePath: env.DATABASE_PATH ?? fromServerRoot("data/silver-guide.sqlite"),
+    databasePath: optional(env.DATABASE_PATH) ?? fromServerRoot("data/silver-guide.sqlite"),
     allowlistPath,
     devPreview,
     allowFictional,
-    webDist: env.WEB_DIST ?? null,
+    autoPublish: optional(env.AUTO_PUBLISH) === null ? true : optional(env.AUTO_PUBLISH) === "1",
+    webDist: optional(env.WEB_DIST),
+    line: {
+      channelSecret: optional(env.LINE_CHANNEL_SECRET),
+      accessToken: optional(env.LINE_CHANNEL_ACCESS_TOKEN),
+      botBasicId: optional(env.LINE_BOT_BASIC_ID),
+      loginChannelId: optional(env.LINE_LOGIN_CHANNEL_ID),
+      liffId: optional(env.LIFF_ID),
+    },
+    sessionTtlMs: positiveNumber("SESSION_TTL_HOURS", env.SESSION_TTL_HOURS, 24) * 60 * 60 * 1000,
+    auditRetentionMs: positiveNumber("AUDIT_TTL_DAYS", env.AUDIT_TTL_DAYS, 90) * 24 * 60 * 60 * 1000,
+    purgeIntervalMs: positiveNumber("PURGE_INTERVAL_MINUTES", env.PURGE_INTERVAL_MINUTES, 10) * 60 * 1000,
   };
 }
