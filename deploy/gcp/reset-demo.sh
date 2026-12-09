@@ -85,7 +85,7 @@ curl -fsS http://127.0.0.1:8787/health >/dev/null || die "起動を確認でき�
 cat <<EOF
 
 まっさらな状態に戻しました。
-  1. ブラウザーで https://<ドメイン>/ を開き、架空ページのURLを入れて「ガイドを作る」（確認待ちになる）
-  2. sudo sg guide approve dev_sakura_moving 1 --by <名前>
+  ブラウザーで https://<ドメイン>/ を開き、架空ページのURLを入れて「ガイドを作る」を押すと、すぐ利用できます。
+  （AUTO_PUBLISH=0 で運用している場合は、続けて sudo sg guide approve dev_sakura_moving 1 --by <名前>）
   画面が「前の依頼は表示できません」となったら、URL の ?c=... を消して開き直してください。
 EOF
