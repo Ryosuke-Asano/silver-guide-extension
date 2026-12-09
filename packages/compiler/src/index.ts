@@ -8,3 +8,4 @@ export const TARGET_SCHEMA_VERSION: typeof SCHEMA_VERSION = SCHEMA_VERSION;
 
 export * from "./compiler.ts";
 export * from "./url.ts";
+export * from "./fetch.ts";
