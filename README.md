@@ -1,6 +1,6 @@
 # Silver Guide（Web/LINE版）
 
-家族が行政手続きページのURLをWebアプリに入力すると、既存のフォーム・説明文から会話型ガイドを作り、検証・人間承認のあとにガイドURLを発行します。家族はそのURLを自分のLINEから親・祖父母などへ送り、受け取った本人がSilver GuideのLINE公式アカウントで、自分の意思で手続きの準備を進めます。最終成果物は、本人が窓口へ持参できるメモと必要書類チェックリスト（L2）です。
+家族が行政手続きページのURLをWebアプリに入力すると、既存のフォーム・説明文から会話型ガイドを作り、自動の検査に通ったらガイドURLを発行します（人の承認は D-11 で既定では省略）。家族はそのURLを自分のLINEから親・祖父母などへ送り、受け取った本人がSilver GuideのLINE公式アカウントで、自分の意思で手続きの準備を進めます。最終成果物は、本人が窓口へ持参できるメモと必要書類チェックリスト（L2）です。
 
 > Silver Guideは行政の公式窓口ではなく、申請の送信や代理申請は行いません。家族からの依頼が開始のきっかけになること等は、検証中の仮説です。
 
@@ -59,16 +59,10 @@ pnpm install --frozen-lockfile
    $env:DEV_PREVIEW = "1"; $env:WEB_DIST = "apps/web/dist"; node apps/server/dist/index.js
    ```
 
-2. ブラウザーで `http://localhost:8787` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押します。「確認待ち」になります。
-3. 別のターミナルで、担当者として内容を確認して承認します。
+2. ブラウザーで `http://localhost:8787` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押します。自動の検査に通るとすぐ公開され（[D-11](docs/decisions.md)）、「利用できます」になって依頼文とガイドURLが出ます。
+3. ガイドURLを開いて「開発用プレビューで試す」から会話し、窓口メモまで進めます。
 
-   ```powershell
-   pnpm guide review dev_sakura_moving 1
-   pnpm guide approve dev_sakura_moving 1 --by あなたの名前
-   ```
-
-4. 画面の「状況を更新する」を押すと「利用できます」になり、依頼文とガイドURLが出ます。
-5. ガイドURLを開いて「開発用プレビューで試す」から会話し、窓口メモまで進めます。
+人の承認を必要にする場合は `AUTO_PUBLISH=0` で起動し、`pnpm guide approve dev_sakura_moving 1 --by あなたの名前` で承認します。
 
 DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PATH` で変更可）。Node.js 24 では `node:sqlite` の ExperimentalWarning が表示されます（[D-08](docs/decisions.md#d-08dbドライバー)）。
 
@@ -80,6 +74,7 @@ DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PAT
 | `ALLOWLIST_PATH` | 許可URLの設定（既定は開発用 `apps/server/config/allowed-sources.dev.json`） |
 | `DEV_PREVIEW` | `1` で開発用プレビューを有効化（本番では起動を拒否） |
 | `ALLOW_FICTIONAL_GUIDES` | 架空ガイドの公開を許すか（開発時の既定は許可、本番では起動を拒否） |
+| `AUTO_PUBLISH` | 検査に通ったガイドを人の承認なしで公開するか（既定は公開。`0` で人の承認が必要。D-11） |
 | `WEB_DIST` | ビルド済み Web を同じサーバーから配信する場合のパス |
 
 ## 構成

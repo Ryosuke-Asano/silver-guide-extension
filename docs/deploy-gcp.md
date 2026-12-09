@@ -137,18 +137,13 @@ LINE は `https://` の固定の住所にしか転送しないため、ドメイ
 
 ## 6. スマートフォンで一巡を試す
 
-1. パソコンのブラウザーで `https://<ドメイン>` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押す（「確認待ち」になる）。
-2. VM の SSH 画面で承認する。
+1. パソコンのブラウザーで `https://<ドメイン>` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押す。自動の検査に通るとすぐ公開され、「利用できます」になる（[D-11](decisions.md)。人の承認は不要）。
+2. 表示された依頼文とガイドURL（`https://<ドメイン>/p/xxxxxxxxxx`）を、スマートフォンの LINE で自分（または家族役）に送る。
+3. スマートフォンでリンクを開き、「LINEで始める」→ 開始用の文を送信 →「始める」→ 質問に答える → 窓口メモ → 「保存した」。
+4. メモの下のリンクから、完了画面にメモが表示されることを確認する。
+5. 結果を [deploy.md](deploy.md) §5 の実機確認の様式に記録する。
 
-   ```sh
-   sudo sg guide review dev_sakura_moving 1
-   sudo sg guide approve dev_sakura_moving 1 --by あなたの名前
-   ```
-
-3. 表示された `https://<ドメイン>/p/xxxxxxxxxx` を、スマートフォンの LINE で自分（または家族役）に送る。
-4. スマートフォンでリンクを開き、「LINEで始める」→ 開始用の文を送信 →「始める」→ 質問に答える → 窓口メモ → 「保存した」。
-5. メモの下のリンクから、完了画面にメモが表示されることを確認する。
-6. 結果を [deploy.md](deploy.md) §5 の実機確認の様式に記録する。
+人の承認を必要にする場合は、設定ファイルに `AUTO_PUBLISH=0` を加えて再起動し、`sudo sg guide approve dev_sakura_moving 1 --by あなたの名前` で承認する。
 
 ## 運用
 
