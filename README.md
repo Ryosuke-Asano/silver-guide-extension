@@ -13,13 +13,14 @@
 
 ## 実装状況
 
-段階3（実LINEへの入口）のコードまで。
+段階4（Compiler）の途中まで。**引き継ぐ方は、まず [docs/handoff.md](docs/handoff.md) を読んでください。**
 
 - 段階1：スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
 - 段階2：依頼者向けの Web 画面（URL入力・状態表示・共有）、SQLite への保存、承認CLI、公開ガイドページ、開発用の LINE 風プレビューがあります。
 - 段階3：LINE Webhook（署名検証・重複除去・再起動後の処理）、本人のセッション保存と24時間後の削除、開始コード、ガイドページから LINE への導線、LIFF の完了画面、評価用の開始コードと研究用記録があります。
-- **実際の LINE・公開先・スマートフォンでは、まだ確認していません**（LINE の値は `.env` に入れるまで「設定待ち」で動きます）。手順は [docs/deploy.md](docs/deploy.md)。
-- 変換は、開発用の架空ガイドを返す fixture Compiler で代用しています。実ページの取得と LLM は段階4です。
+- Google Cloud に配備し、実機の LINE で窓口メモ（L2）まで一巡できることを確認済みです（手順は [docs/deploy-gcp.md](docs/deploy-gcp.md)。LINE の値が未設定の環境では「設定待ち」で動きます）。
+- 段階4：許可リストの実在ページの安全な取得と、フォーム項目・本文の抽出まで。**抽出結果をガイドに組み立てる LLM は未実装**で、変換は開発用の架空ガイドを返す fixture Compiler で代用しています。
+- 検査に通ったガイドは人の承認なしで公開します（D-11）。
 
 要件ごとの状況は [docs/verification.md](docs/verification.md) に記録しています。
 
@@ -95,6 +96,7 @@ DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PAT
 
 | 資料 | 内容 |
 | --- | --- |
+| [docs/handoff.md](docs/handoff.md) | **引継ぎ資料**：進捗・構成・サーバー・この後の実装 |
 | [docs/product-spec-v0.4.md](docs/product-spec-v0.4.md) | 製品仕様書 v0.4 原本（改訂案・チーム確認前） |
 | [docs/implementation-handoff.md](docs/implementation-handoff.md) | 実装引き継ぎ：決定事項、アーキテクチャ、Runtime・LINE・保存方針、実装順 |
 | [docs/acceptance-tests.md](docs/acceptance-tests.md) | 受け入れ基準 SG-01〜SG-18 |
