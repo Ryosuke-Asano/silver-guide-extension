@@ -16,7 +16,8 @@
     "guide": "pnpm --filter @silver-guide/server guide",
     "test:e2e": "pnpm build && playwright test",
     "research": "pnpm --filter @silver-guide/server research",
-    "start": "pnpm --filter @silver-guide/server start"
+    "start": "pnpm --filter @silver-guide/server start",
+    "source": "pnpm --filter @silver-guide/server source"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
