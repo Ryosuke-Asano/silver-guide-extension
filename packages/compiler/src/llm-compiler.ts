@@ -47,6 +47,43 @@ const isFictionalHost = (url: string) => {
   }
 };
 
+/**
+ * JSON 直後に数値制約をクランプする（LLM 出力は信用しない）。
+ * HTML の maxlength（255 等）や選択肢の多さは Zod の
+ * maxLength≤200・options≤8 で落ちるため、検査前に決定論的に整える。
+ * 型検査後にクランプしても遅い（safeParse が先に拒否する）。
+ */
+function clampRawDraft(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const draft = value as { fields?: unknown };
+  if (!Array.isArray(draft.fields)) return value;
+  draft.fields = draft.fields.map((entry) => {
+    if (typeof entry !== "object" || entry === null) return entry;
+    const field = entry as { input?: unknown };
+    const input = field.input;
+    if (typeof input !== "object" || input === null) return entry;
+    const inp = input as { type?: unknown; maxLength?: unknown; options?: unknown };
+    if (inp.type === "text" && typeof inp.maxLength === "number" && Number.isFinite(inp.maxLength)) {
+      field.input = { ...inp, maxLength: Math.min(Math.max(Math.trunc(inp.maxLength), 1), 200) };
+    }
+    if (inp.type === "choice" && Array.isArray(inp.options)) {
+      const seen = new Set<string>();
+      const options = inp.options
+        .filter((option) => {
+          if (typeof option !== "object" || option === null) return false;
+          const value_ = (option as { value?: unknown }).value;
+          if (typeof value_ !== "string" || seen.has(value_)) return false;
+          seen.add(value_);
+          return true;
+        })
+        .slice(0, 8);
+      field.input = { ...inp, options };
+    }
+    return entry;
+  });
+  return value;
+}
+
 /** 応答から下書きを取り出す。コードフェンスや前後の説明文は破棄する。 */
 function parseDraft(text: string): LlmGuideDraft | null {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -59,7 +96,7 @@ function parseDraft(text: string): LlmGuideDraft | null {
   } catch {
     return null;
   }
-  const parsed = LlmGuideDraftSchema.safeParse(value);
+  const parsed = LlmGuideDraftSchema.safeParse(clampRawDraft(value));
   return parsed.success ? parsed.data : null;
 }
 

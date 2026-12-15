@@ -196,6 +196,39 @@ describe("createLlmCompiler", () => {
     expect(await compile({ url: PAGE })).toEqual({ kind: "failed", reason: "guide_invalid", retryable: true });
   });
 
+  it("clamps HTML maxlength and option counts to the schema limits", async () => {
+    const { provider } = draftProvider((sourceId) => {
+      const draft = validDraft(sourceId);
+      draft.fields[1]!.input = { type: "text", maxLength: 255 };
+      draft.fields.unshift({
+        id: "status",
+        label: "在住区分",
+        question: "どれに当たりますか？",
+        input: {
+          type: "choice",
+          options: Array.from({ length: 10 }, (_, i) => ({ value: `opt_${i}`, label: `選択肢${i}` })),
+        },
+        required: false,
+        personal: false,
+        evidence: [{ sourceId, quote: "住み始めた日から14日以内に届け出てください。" }],
+      } as (typeof draft.fields)[number]);
+      return draft;
+    });
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    const r = await compile({ url: PAGE });
+    expect(r.kind).toBe("compiled");
+    if (r.kind !== "compiled") return;
+    const choice = r.guide.fields.find((f) => f.id === "status")!;
+    expect(choice.input.type).toBe("choice");
+    if (choice.input.type === "choice") expect(choice.input.options).toHaveLength(8);
+    const text = r.guide.fields.find((f) => f.id === "name")!;
+    if (text.input.type === "text") expect(text.input.maxLength).toBe(200);
+  });
+
   it("keeps the system prompt free of page content and passes page data as JSON", async () => {
     const { provider, requests } = draftProvider(validDraft);
     const compile = createLlmCompiler({
