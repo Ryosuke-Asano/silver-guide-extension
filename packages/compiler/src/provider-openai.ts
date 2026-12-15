@@ -28,6 +28,10 @@ export function createOpenAiCompatProvider(options: OpenAiCompatOptions): LlmPro
         body: JSON.stringify({
           model: options.model,
           temperature: 0,
+          // 推論モデルが長考するとプロキシ側の約300秒で接続を切られる（実測305秒で切断）。
+          // 低努力なら23秒で完了するため、こちらを既定にする。
+          reasoning_effort: "low",
+          max_tokens: 8192,
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
