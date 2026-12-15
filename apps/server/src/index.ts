@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
-import { createFixtureCompiler, type Compiler } from "@silver-guide/compiler";
+import { createFixtureCompiler, createLlmCompiler, createOpenAiCompatProvider, type Compiler } from "@silver-guide/compiler";
 import { DEV_GUIDES } from "@silver-guide/fixtures";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
@@ -25,10 +25,18 @@ const store = new Store(db);
 const sessions = new SessionStore(db);
 const allowlist = loadAllowlist(config.allowlistPath);
 
-// 実ページの Compiler は段階4。それまでは開発環境でだけ架空ガイドの fixture を使う。
-const compiler: Compiler = config.allowFictional
-  ? createFixtureCompiler(DEV_GUIDES)
-  : async () => ({ kind: "unsupported", reason: "compiler_not_configured" });
+// Compiler の組み立て（段階4・D-12）。LLM の4項目がそろっていれば LLM 版を使い、
+// なければ開発環境では架空ガイドの fixture、本番では「未設定」。
+const llm = config.llm;
+const llmReady = Boolean(llm.provider && llm.model && llm.baseUrl && llm.apiKey);
+const compiler: Compiler = llm.provider && llm.model && llm.baseUrl && llm.apiKey
+  ? createLlmCompiler({
+      provider: createOpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: llm.apiKey, model: llm.model }),
+      allow: (candidate) => allowlist.has(candidate),
+    })
+  : config.allowFictional
+    ? createFixtureCompiler(DEV_GUIDES)
+    : async () => ({ kind: "unsupported", reason: "compiler_not_configured" });
 
 const conversions = new ConversionService({
   store,
@@ -91,4 +99,5 @@ serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(
     `  line: webhook=${config.line.channelSecret ? "on" : "設定待ち"} reply=${lineClient.mode} liff=${config.line.liffId ? "on" : "設定待ち"}`,
   );
+  console.log(`  llm: ${llmReady ? `${llm.provider}/${llm.model}` : "未設定（fixture か未設定の Compiler）"}`);
 });

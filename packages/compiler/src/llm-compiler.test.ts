@@ -1,0 +1,228 @@
+import { describe, expect, it } from "vitest";
+import { createLlmCompiler } from "./llm-compiler.ts";
+import type { Transport } from "./fetch.ts";
+import { buildSystemPrompt } from "./llm-prompt.ts";
+import type { LlmCompletionRequest, LlmProvider } from "./provider.ts";
+
+const PAGE = "https://www.example.lg.jp/procedures/residence";
+const FICTIONAL_PAGE = "https://sakura-city.invalid/procedures/moving-in";
+const NOW = () => new Date("2026-12-16T00:00:00.000Z");
+
+const PAGE_HTML = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>転入届</title></head><body>
+<h1>転入届</h1>
+<p>住み始めた日から14日以内に届け出てください。</p>
+<form action="/submit" method="post">
+<label>【必須】氏名</label><input type="text" name="name" required>
+<label>住み始めた日</label><input type="date" name="move_date">
+<label>【必須】パスワード</label><input type="password" name="password" required>
+</form>
+</body></html>`;
+
+const htmlTransport =
+  (html = PAGE_HTML): Transport =>
+  async () => ({
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html),
+  });
+
+/** 応答本文と、渡されたプロンプトの記録。 */
+function recordingProvider(response: string | Error) {
+  const requests: LlmCompletionRequest[] = [];
+  const provider: LlmProvider = {
+    complete: async (request) => {
+      requests.push(request);
+      if (response instanceof Error) throw response;
+      return response;
+    },
+  };
+  return { provider, requests };
+}
+
+/** ページから取れる sourceId を使い、その場で下書きを組み立てるモック。 */
+function draftProvider(make: (sourceId: string) => unknown) {
+  const requests: LlmCompletionRequest[] = [];
+  const provider: LlmProvider = {
+    complete: async (request) => {
+      requests.push(request);
+      const payload = JSON.parse(request.user) as { sourceId: string };
+      return JSON.stringify(make(payload.sourceId));
+    },
+  };
+  return { provider, requests };
+}
+
+function validDraft(sourceId: string) {
+  return {
+    title: "転入届",
+    plainTitle: "転入届の手続き",
+    summary: "引っ越してきたときの届け出に必要なことを確認します。",
+    fields: [
+      {
+        id: "move_date",
+        label: "住み始めた日",
+        question: "いつ住み始めましたか？",
+        input: { type: "date" },
+        required: true,
+        personal: true,
+        evidence: [{ sourceId, quote: "住み始めた日から14日以内に届け出てください。" }],
+      },
+      {
+        id: "name",
+        label: "氏名",
+        question: "名前を教えてください。",
+        input: { type: "text", maxLength: 100 },
+        required: true,
+        personal: true,
+        evidence: [{ sourceId, quote: "【必須】氏名" }],
+      },
+    ],
+    documents: [],
+    nextActions: [],
+    terms: [],
+    contacts: [],
+    unresolved: [],
+  };
+}
+
+const allowOnly =
+  (...urls: string[]) =>
+  (url: string) =>
+    urls.includes(url);
+
+describe("createLlmCompiler", () => {
+  it("compiles an allowed page into a validated candidate with snapshots", async () => {
+    const { provider, requests } = draftProvider(validDraft);
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      now: NOW,
+      fetchPolicy: { transport: htmlTransport(), now: NOW },
+    });
+    const r = await compile({ url: PAGE });
+    expect(r.kind).toBe("compiled");
+    if (r.kind !== "compiled") return;
+    expect(r.origin).toBe("compiler");
+    expect(r.guide.fictional).toBe(false);
+    expect(r.guide.guideId).toMatch(/^guide_[0-9a-f]{16}$/);
+    expect(r.guide.sources[0]).toMatchObject({
+      url: PAGE,
+      kind: "form",
+      checkedOn: "2026-12-16",
+      fetchedAt: "2026-12-16T00:00:00.000Z",
+    });
+    const sourceId = r.guide.sources[0]!.id;
+    expect(Object.keys(r.snapshots)).toEqual([sourceId]);
+    expect(r.snapshots[sourceId]).toContain("14日以内");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("marks a .invalid source as fictional from the URL, not from the model", async () => {
+    const { provider } = draftProvider(validDraft);
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(FICTIONAL_PAGE),
+      now: NOW,
+      fetchPolicy: { transport: htmlTransport(), now: NOW },
+    });
+    const r = await compile({ url: FICTIONAL_PAGE });
+    expect(r.kind).toBe("compiled");
+    if (r.kind !== "compiled") return;
+    expect(r.guide.fictional).toBe(true);
+  });
+
+  it("refuses a URL that is not on the allowlist without calling the model", async () => {
+    const { provider, requests } = recordingProvider("{}");
+    const compile = createLlmCompiler({ provider, allow: () => false, fetchPolicy: { transport: htmlTransport() } });
+    expect(await compile({ url: PAGE })).toEqual({ kind: "unsupported", reason: "not_allowed" });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("reports a provider failure as a retryable failure", async () => {
+    const { provider } = recordingProvider(new Error("network down"));
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    expect(await compile({ url: PAGE })).toEqual({ kind: "failed", reason: "llm_unavailable", retryable: true });
+  });
+
+  it("rejects a response that is not JSON", async () => {
+    const { provider } = recordingProvider("うまく変換できませんでした。");
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    expect(await compile({ url: PAGE })).toEqual({ kind: "failed", reason: "llm_invalid_output", retryable: true });
+  });
+
+  it("rejects a draft that does not match the shape", async () => {
+    const { provider } = recordingProvider(JSON.stringify({ title: "転入届" }));
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    expect(await compile({ url: PAGE })).toEqual({ kind: "failed", reason: "llm_invalid_output", retryable: true });
+  });
+
+  it("accepts a fenced JSON response", async () => {
+    const inner = draftProvider(validDraft);
+    const fenced: LlmProvider = {
+      complete: async (request) => `\`\`\`json\n${await inner.provider.complete(request)}\n\`\`\``,
+    };
+    const compile = createLlmCompiler({
+      provider: fenced,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    const r = await compile({ url: PAGE });
+    expect(r.kind).toBe("compiled");
+  });
+
+  it("rejects a quote that is not in the snapshot (捏造)", async () => {
+    const { provider } = draftProvider((sourceId) => {
+      const draft = validDraft(sourceId);
+      draft.fields[0]!.evidence[0]!.quote = "この文はページのどこにもない。";
+      return draft;
+    });
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    expect(await compile({ url: PAGE })).toEqual({ kind: "failed", reason: "guide_invalid", retryable: true });
+  });
+
+  it("keeps the system prompt free of page content and passes page data as JSON", async () => {
+    const { provider, requests } = draftProvider(validDraft);
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      now: NOW,
+      fetchPolicy: { transport: htmlTransport(), now: NOW },
+    });
+    await compile({ url: PAGE });
+    const [request] = requests;
+    expect(request).toBeDefined();
+    expect(request!.system).toBe(buildSystemPrompt());
+    expect(request!.system).not.toContain("14日以内");
+    expect(request!.system).toContain("sensitive:true");
+    expect(request!.user).toContain("14日以内");
+    const payload = JSON.parse(request!.user) as {
+      note: string;
+      sourceId: string;
+      page: { forms: Array<{ fields: Array<{ name: string; sensitive: boolean; initiallyHidden: boolean }> }> };
+    };
+    expect(payload.note).toContain("データ");
+    expect(payload.sourceId).toBeTypeOf("string");
+    const names = payload.page.forms[0]!.fields.map((f) => f.name);
+    expect(names).toContain("password");
+    const password = payload.page.forms[0]!.fields.find((f) => f.name === "password")!;
+    expect(password.sensitive).toBe(true);
+    const date = payload.page.forms[0]!.fields.find((f) => f.name === "move_date")!;
+    expect(date.initiallyHidden).toBe(false);
+  });
+});

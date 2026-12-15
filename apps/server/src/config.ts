@@ -27,6 +27,13 @@ export interface ServerConfig {
     loginChannelId: string | null;
     liffId: string | null;
   };
+  /** LLM の設定（D-12）。4項目そろわなければ LLM Compiler は使われない。 */
+  llm: {
+    provider: string | null;
+    model: string | null;
+    baseUrl: string | null;
+    apiKey: string | null;
+  };
   /** セッション・受信データの保存期間（D-01 初期案：作成から24時間）。 */
   sessionTtlMs: number;
   /** 監査ログ・変換履歴の保存期間（90日）。 */
@@ -79,6 +86,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       botBasicId: optional(env.LINE_BOT_BASIC_ID),
       loginChannelId: optional(env.LINE_LOGIN_CHANNEL_ID),
       liffId: optional(env.LIFF_ID),
+    },
+    llm: {
+      provider: optional(env.LLM_PROVIDER),
+      model: optional(env.LLM_MODEL),
+      baseUrl: optional(env.LLM_BASE_URL),
+      apiKey: optional(env.LLM_API_KEY),
     },
     sessionTtlMs: positiveNumber("SESSION_TTL_HOURS", env.SESSION_TTL_HOURS, 24) * 60 * 60 * 1000,
     auditRetentionMs: positiveNumber("AUDIT_TTL_DAYS", env.AUDIT_TTL_DAYS, 90) * 24 * 60 * 60 * 1000,
