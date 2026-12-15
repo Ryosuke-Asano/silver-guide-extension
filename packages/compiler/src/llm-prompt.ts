@@ -38,6 +38,7 @@ export interface DraftPayload {
 /**
  * 構造化の材料。JSON のデータとして渡し、命令として解釈させない（§13：最小限）。
  * snapshot（画面に見える本文）は根拠照合の対象でもあるので全文をそのまま入れる。
+ * links はサイトのナビが大半（実測200件で18KB）なので先頭だけに絞り、入力を小さくする。
  */
 export function buildUserPayload(payload: DraftPayload): string {
   return JSON.stringify(
@@ -46,7 +47,7 @@ export function buildUserPayload(payload: DraftPayload): string {
       url: payload.url,
       sourceId: payload.sourceId,
       sourceTitle: payload.sourceTitle,
-      page: payload.extraction,
+      page: { ...payload.extraction, links: payload.extraction.links.slice(0, 30) },
     },
     null,
     2,
