@@ -11,6 +11,8 @@ export type GsFindingCode =
   | "personal_mismatch"
   | "condition_missing"
   | "document_missing"
+  | "deadline_missing"
+  | "fee_missing"
   | "must_not_ask"
   | "evidence_unverified";
 
@@ -20,16 +22,39 @@ export interface GsFinding {
   message: string;
 }
 
+/** カテゴリ別の網羅状況（詳細版 §12.2 のマトリクス報告用）。 */
+export interface GsCategoryCoverage {
+  gs: number;
+  matched: number;
+  /** matched / gs（gs が0なら1） */
+  coverage: number;
+}
+
 export interface GsReport {
-  /** error が1件もなければ true。D-11 の公開条件の目安になる。 */
+  /** error が1件もなければ true。 */
   ok: boolean;
   findings: GsFinding[];
   summary: {
-    gsFields: number;
+    fields: GsCategoryCoverage;
+    /** conditionOn を指定した項目だけの条件分岐の照合（詳細版:100%が受け入れ基準） */
+    conditions: GsCategoryCoverage;
+    documents: GsCategoryCoverage;
+    deadlines: GsCategoryCoverage;
+    fees: GsCategoryCoverage;
+    /** 元ページに存在しない引用の数（詳細版: 捏造0件が公開ブロック） */
+    fabrication: number;
     guideFields: number;
-    matched: number;
-    missing: number;
     extra: number;
+  };
+  /**
+   * 詳細版 §12.2 / F-02 の受け入れ基準:
+   * 項目90%以上・条件分岐100%・捏造0件（および error 0件）。
+   */
+  gate: {
+    fieldsCoverageOk: boolean;
+    conditionsOk: boolean;
+    fabricationOk: boolean;
+    passed: boolean;
   };
 }
 
@@ -38,9 +63,20 @@ export interface CompareOptions {
   snapshots?: Readonly<Record<string, string>>;
 }
 
+const coverage = (matched: number, gs: number): GsCategoryCoverage => ({
+  gs,
+  matched,
+  coverage: gs === 0 ? 1 : matched / gs,
+});
+
+function contains(haystack: string, needle: string): boolean {
+  return haystack.includes(needle) || needle.includes(haystack);
+}
+
 /**
  * ガイド（LLM 生成の候補）と正解データ（人が2名で作る GS）を突き合わせる。
- * 捏造・抜け・分岐の誤りを数える（handoff §11④）。公開の可否は決めない。
+ * 捏造・抜け・分岐の誤りを数え、詳細版の受け入れ基準（90%・100%・捏造0）でゲートする。
+ * 公開の可否そのものは決めない（その判断は呼び出し側）。
  */
 export function compareGuideToGs(
   guide: GuideDefinition,
@@ -60,6 +96,9 @@ export function compareGuideToGs(
       push("warning", "evidence_unverified", `snapshot未提供のため引用は未照合: ${finding.message}`);
     }
   }
+  const fabrication = validation.findings.filter(
+    (finding) => finding.severity === "error" && finding.code === "evidence_not_found",
+  ).length;
 
   // --- 出典URL ---
   const guideUrl = guide.sources[0]?.url;
@@ -67,50 +106,41 @@ export function compareGuideToGs(
     push("warning", "source_mismatch", `出典URLがGSと違う: guide=${guideUrl ?? "なし"} gs=${gs.sourceUrl}`);
   }
 
-  // --- 質問項目（ラベル基準） ---
+  // --- 項目（ラベル基準） ---
   const guideByLabel = new Map(guide.fields.map((field) => [field.label.trim(), field]));
   const gsLabels = new Set(gs.fields.map((field) => field.label.trim()));
   const idByLabel = new Map(guide.fields.map((field) => [field.label.trim(), field.id]));
-  let matched = 0;
-  let missing = 0;
+  let fieldsMatched = 0;
+  let conditionsTotal = 0;
+  let conditionsMatched = 0;
 
   for (const expected of gs.fields) {
     const label = expected.label.trim();
     const actual = guideByLabel.get(label);
     if (!actual) {
-      missing += 1;
       push("error", "field_missing", `正解にある項目「${expected.label}」がガイドに無い`);
       continue;
     }
-    matched += 1;
+    fieldsMatched += 1;
     if (actual.required !== expected.required) {
-      push(
-        "error",
-        "required_mismatch",
-        `「${label}」の必須が違う: guide=${actual.required} gs=${expected.required}`,
-      );
+      push("error", "required_mismatch", `「${label}」の必須が違う: guide=${actual.required} gs=${expected.required}`);
     }
     if (expected.input !== undefined && actual.input.type !== expected.input) {
       push("error", "input_mismatch", `「${label}」の入力型が違う: guide=${actual.input.type} gs=${expected.input}`);
     }
     if (expected.personal !== undefined && actual.personal !== expected.personal) {
-      push(
-        "warning",
-        "personal_mismatch",
-        `「${label}」の personal が違う: guide=${actual.personal} gs=${expected.personal}`,
-      );
+      push("warning", "personal_mismatch", `「${label}」の personal が違う: guide=${actual.personal} gs=${expected.personal}`);
     }
     if (expected.conditionOn !== undefined) {
+      conditionsTotal += 1;
       const referenceId = idByLabel.get(expected.conditionOn.trim());
       const references = actual.appliesWhen ? referencedFields(actual.appliesWhen) : [];
       if (referenceId === undefined) {
         push("warning", "condition_missing", `GSのconditionOn「${expected.conditionOn}」に対応するガイド項目が無く、条件の照合を飛ばした`);
       } else if (!references.includes(referenceId)) {
-        push(
-          "error",
-          "condition_missing",
-          `「${label}」の条件が「${expected.conditionOn}」を参照していない`,
-        );
+        push("error", "condition_missing", `「${label}」の条件が「${expected.conditionOn}」を参照していない`);
+      } else {
+        conditionsMatched += 1;
       }
     }
   }
@@ -123,14 +153,32 @@ export function compareGuideToGs(
   }
 
   // --- 必要書類 ---
+  let documentsMatched = 0;
   for (const document of gs.documents) {
-    const hit = guide.documents.some(
-      (entry) => entry.officialName.includes(document) || document.includes(entry.officialName),
-    );
-    if (!hit) push("error", "document_missing", `正解の必要書類「${document}」がガイドに無い`);
+    const hit = guide.documents.some((entry) => contains(entry.officialName, document));
+    if (hit) documentsMatched += 1;
+    else push("error", "document_missing", `正解の必要書類「${document}」がガイドに無い`);
   }
 
-  // ---尋ねてはいけない項目 ---
+  // --- 期限・手数料（nextActions・documents・summary との部分一致） ---
+  const guideProse = [
+    ...guide.nextActions.map((action) => action.text),
+    ...guide.documents.map((document) => document.plainDescription),
+    guide.summary,
+    guide.title,
+  ];
+  let deadlinesMatched = 0;
+  for (const deadline of gs.deadlines) {
+    if (guideProse.some((text) => contains(text, deadline))) deadlinesMatched += 1;
+    else push("error", "deadline_missing", `正解の期限「${deadline}」がガイドのどこにも無い`);
+  }
+  let feesMatched = 0;
+  for (const fee of gs.fees) {
+    if (guideProse.some((text) => contains(text, fee))) feesMatched += 1;
+    else push("error", "fee_missing", `正解の手数料「${fee}」がガイドのどこにも無い`);
+  }
+
+  // --- 尋ねてはいけない項目 ---
   for (const needle of gs.mustNotAsk) {
     for (const field of guide.fields) {
       if (field.label.includes(needle) || field.question.includes(needle)) {
@@ -139,9 +187,27 @@ export function compareGuideToGs(
     }
   }
 
+  const fields = coverage(fieldsMatched, gs.fields.length);
+  const conditions = coverage(conditionsMatched, conditionsTotal);
+  const documents = coverage(documentsMatched, gs.documents.length);
+  const deadlines = coverage(deadlinesMatched, gs.deadlines.length);
+  const fees = coverage(feesMatched, gs.fees.length);
+  const gate = {
+    fieldsCoverageOk: fields.coverage >= 0.9,
+    conditionsOk: conditions.coverage >= 1,
+    fabricationOk: fabrication === 0,
+    passed: false,
+  };
+  gate.passed =
+    gate.fieldsCoverageOk &&
+    gate.conditionsOk &&
+    gate.fabricationOk &&
+    !findings.some((finding) => finding.severity === "error");
+
   return {
     ok: !findings.some((finding) => finding.severity === "error"),
     findings,
-    summary: { gsFields: gs.fields.length, guideFields: guide.fields.length, matched, missing, extra },
+    summary: { fields, conditions, documents, deadlines, fees, fabrication, guideFields: guide.fields.length, extra },
+    gate,
   };
 }

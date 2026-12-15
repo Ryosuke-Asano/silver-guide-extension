@@ -38,6 +38,10 @@ export const GoldenStandardSchema = z.strictObject({
   ),
   /** 正解の必要書類（officialName の部分一致で照合） */
   documents: z.array(Text).default([]),
+  /** 正解の期限（例:「14日以内」。短いキーワードで書くと照合が当たる） */
+  deadlines: z.array(Text).default([]),
+  /** 正解の手数料（例:「無料」「手数料200円」） */
+  fees: z.array(Text).default([]),
   /** 出してはいけない質問（ラベル・質問文の部分一致で検出） */
   mustNotAsk: z.array(Text).default([]),
   /** 判断の根拠メモ（任意） */

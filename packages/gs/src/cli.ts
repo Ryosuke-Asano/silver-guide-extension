@@ -1,25 +1,32 @@
 /**
- * GS照合の CLI（handoff §11④・D-11 の材料）。
+ * GS照合の CLI（handoff §11④・詳細版 §12.2・D-11 の材料）。
  *
  *   pnpm gs:check --gs <gs.json> --guide <guide.json>
  *   pnpm gs:check --gs <gs.json> --latest <sourceUrl> [--db <path>]
+ *   pnpm gs:check --gs <a.json> --gs-b <b.json>          2名のGSの一致率（κ）
  *
  * --latest は SQLite の guide_versions（status=published）から対象URLの最新版を読み、
  * source_snapshots があれば引用の実在（捏造）まで照合する。
- * 終了コード: 0=一致（error 0件） / 1=不一致 / 2=使い方の誤り
+ * 受け入れ基準（詳細版 F-02）: 項目90%以上・条件分岐100%・捏造0件・error 0件。
+ * 終了コード: 0=合格 / 1=不合格 / 2=使い方の誤り（κ報告は常に0）
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import type { GuideDefinition } from "@silver-guide/schema";
-import { GoldenStandardSchema } from "./format.ts";
-import { compareGuideToGs, type GsReport } from "./compare.ts";
+import { GoldenStandardSchema, type GoldenStandard } from "./format.ts";
+import { compareGuideToGs, type GsCategoryCoverage, type GsReport } from "./compare.ts";
+import { compareGoldenStandards } from "./kappa.ts";
 
 const DEFAULT_DB = "apps/server/data/silver-guide.sqlite";
 
 function loadJson(path: string): unknown {
   return JSON.parse(readFileSync(resolve(path), "utf8"));
+}
+
+function loadGs(path: string): GoldenStandard {
+  return GoldenStandardSchema.parse(loadJson(path));
 }
 
 function loadLatestFromDb(
@@ -45,18 +52,43 @@ function loadLatestFromDb(
   }
 }
 
+const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+
+function printCoverage(label: string, category: GsCategoryCoverage): void {
+  console.log(`  ${label.padEnd(8)} GS ${String(category.gs).padStart(3)} / 一致 ${String(category.matched).padStart(3)} / 網羅率 ${pct(category.coverage)}`);
+}
+
 function printReport(report: GsReport, title: string): void {
   console.log(title);
+  console.log("  --- 4カテゴリマトリクス（詳細版 §12.2） ---");
+  printCoverage("項目", report.summary.fields);
+  printCoverage("条件分岐", report.summary.conditions);
+  printCoverage("必要書類", report.summary.documents);
+  printCoverage("期限", report.summary.deadlines);
+  printCoverage("手数料", report.summary.fees);
+  console.log(`  捏造: ${report.summary.fabrication}件 / ガイドの項目数: ${report.summary.guideFields}（余分 ${report.summary.extra}）`);
+  if (report.findings.length > 0) {
+    console.log("  --- 詳細 ---");
+    for (const finding of report.findings) {
+      console.log(`  [${finding.severity}] ${finding.code}: ${finding.message}`);
+    }
+  }
+  const g = report.gate;
   console.log(
-    `  項目: 正解 ${report.summary.gsFields} / ガイド ${report.summary.guideFields} → 一致 ${report.summary.matched}・欠け ${report.summary.missing}・余分 ${report.summary.extra}`,
+    `  ゲート: 項目≥90% ${g.fieldsCoverageOk ? "✓" : "✗"} / 条件分岐100% ${g.conditionsOk ? "✓" : "✗"} / 捏造0 ${g.fabricationOk ? "✓" : "✗"} / error 0 ${report.ok ? "✓" : "✗"}`,
   );
-  if (report.findings.length === 0) {
-    console.log("  不一致なし");
-    return;
-  }
-  for (const finding of report.findings) {
-    console.log(`  [${finding.severity}] ${finding.code}: ${finding.message}`);
-  }
+  console.log(g.passed ? "→ 合格（受け入れ基準を満たす）" : "→ 不合格（受け入れ基準を満たさない）");
+}
+
+function printKappa(pathA: string, pathB: string): void {
+  const a = loadGs(pathA);
+  const b = loadGs(pathB);
+  const report = compareGoldenStandards(a, b);
+  console.log(`GS一致率: ${pathA} vs ${pathB}`);
+  console.log(`  項目: 和集合 ${report.total} / 共有 ${report.shared} / 単純一致 ${pct(report.agreement)} / κ = ${report.kappa.toFixed(3)}`);
+  if (report.onlyInA.length > 0) console.log(`  Aだけが書いた: ${report.onlyInA.join("、")}`);
+  if (report.onlyInB.length > 0) console.log(`  Bだけが書いた: ${report.onlyInB.join("、")}`);
+  console.log("  不一致は協議して確定し、確定版を1つのGSに統合してください。");
 }
 
 function main(argv: string[]): number {
@@ -64,21 +96,30 @@ function main(argv: string[]): number {
     args: argv,
     options: {
       gs: { type: "string" },
+      "gs-b": { type: "string" },
       guide: { type: "string" },
       latest: { type: "string" },
       db: { type: "string", default: DEFAULT_DB },
     },
   });
   const gsPath = values.gs;
+  const gsBPath = values["gs-b"];
   const guidePath = values.guide;
   const latestUrl = values.latest;
   const dbPath = values.db;
+
+  if (gsPath && gsBPath && !guidePath && !latestUrl) {
+    printKappa(gsPath, gsBPath);
+    return 0;
+  }
   if (!gsPath || (!guidePath && !latestUrl)) {
-    console.error("使い方: gs:check --gs <gs.json> (--guide <guide.json> | --latest <sourceUrl> [--db <path>])");
+    console.error(
+      "使い方: gs:check --gs <gs.json> (--guide <guide.json> | --latest <sourceUrl> [--db <path>]) ／ gs:check --gs <a.json> --gs-b <b.json>",
+    );
     return 2;
   }
 
-  const gs = GoldenStandardSchema.parse(loadJson(gsPath));
+  const gs = loadGs(gsPath);
   let guide: GuideDefinition;
   let snapshots: Record<string, string> | undefined;
   let title: string;
@@ -91,14 +132,13 @@ function main(argv: string[]): number {
     guide = loadJson(guidePath) as GuideDefinition;
     title = `GS照合（ファイル）: ${gs.sourceUrl}`;
   } else {
-    console.error("使い方: gs:check --gs <gs.json> (--guide <guide.json> | --latest <sourceUrl> [--db <path>])");
+    console.error("使い方の誤り");
     return 2;
   }
 
   const report = compareGuideToGs(guide, gs, snapshots ? { snapshots } : {});
   printReport(report, title);
-  console.log(report.ok ? "→ 合格（error 0件）" : "→ 不合格（error あり。公開条件を満たさない）");
-  return report.ok ? 0 : 1;
+  return report.gate.passed ? 0 : 1;
 }
 
 process.exitCode = main(process.argv.slice(2));

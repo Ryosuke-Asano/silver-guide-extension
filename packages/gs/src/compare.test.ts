@@ -81,16 +81,21 @@ describe("compareGuideToGs", () => {
   it("accepts a guide that matches the golden standard", () => {
     const report = compareGuideToGs(makeGuide(), makeGs());
     expect(report.ok).toBe(true);
+    expect(report.gate.passed).toBe(true);
     expect(report.findings.filter((f) => f.severity === "error")).toEqual([]);
-    expect(report.summary).toMatchObject({ gsFields: 2, guideFields: 2, matched: 2, missing: 0, extra: 0 });
+    expect(report.summary.fields).toMatchObject({ gs: 2, matched: 2 });
+    expect(report.summary.guideFields).toBe(2);
+    expect(report.summary.extra).toBe(0);
+    expect(report.summary.fabrication).toBe(0);
   });
 
   it("reports a field that exists only in the golden standard", () => {
     const gs = makeGs({ fields: [{ label: "住所", required: true }] });
     const report = compareGuideToGs(makeGuide(), gs);
     expect(report.ok).toBe(false);
+    expect(report.gate.passed).toBe(false);
     expect(report.findings.some((f) => f.code === "field_missing" && f.message.includes("住所"))).toBe(true);
-    expect(report.summary.missing).toBe(1);
+    expect(report.summary.fields.matched).toBe(0);
   });
 
   it("reports a field that exists only in the guide (search box and friends)", () => {
@@ -147,9 +152,58 @@ describe("compareGuideToGs", () => {
     const guide = makeGuide();
     guide.fields[1]!.evidence = [{ sourceId: "src1", quote: "この文はどこにもない。" }];
     const report = compareGuideToGs(makeGuide({ fields: guide.fields }), makeGs(), {
-      snapshots: { src1: "利用目的をお書きください。【必須】氏名" },
+      snapshots: { src1: "利用目的をお書きください。【必須】氏名 本人確認書類" },
     });
     expect(report.ok).toBe(false);
+    expect(report.summary.fabrication).toBe(1);
+    expect(report.gate.fabricationOk).toBe(false);
     expect(report.findings.some((f) => f.code === "guide_invalid" && f.message.includes("evidence_not_found"))).toBe(true);
+  });
+
+  it("matches deadlines and fees against guide prose and fails when absent", () => {
+    const guide = makeGuide({
+      nextActions: [{ id: "apply", text: "住み始めた日から14日以内に届け出てください。", evidence: [{ sourceId: "src1", quote: "利用目的をお書きください。" }] }],
+      summary: "この手続きの手数料は無料です。",
+    });
+    const gsOk = makeGs({ deadlines: ["14日以内"], fees: ["無料"] });
+    const okReport = compareGuideToGs(guide, gsOk);
+    expect(okReport.summary.deadlines).toMatchObject({ gs: 1, matched: 1 });
+    expect(okReport.summary.fees).toMatchObject({ gs: 1, matched: 1 });
+
+    const gsNg = makeGs({ deadlines: ["30日以内"], fees: ["500円"] });
+    const ngReport = compareGuideToGs(guide, gsNg);
+    expect(ngReport.ok).toBe(false);
+    expect(ngReport.findings.some((f) => f.code === "deadline_missing")).toBe(true);
+    expect(ngReport.findings.some((f) => f.code === "fee_missing")).toBe(true);
+  });
+
+  it("fails the gate when field coverage drops below 90 percent", () => {
+    // GS5項目中1項目しかガイドに無い →20% < 90%
+    const gs = makeGs({
+      fields: [
+        { label: "利用目的", required: true },
+        { label: "氏名", required: true },
+        { label: "住所", required: true },
+        { label: "電話番号", required: true },
+        { label: "生年月日", required: true },
+      ],
+    });
+    const report = compareGuideToGs(makeGuide(), gs);
+    expect(report.summary.fields.coverage).toBeCloseTo(0.4);
+    expect(report.gate.fieldsCoverageOk).toBe(false);
+    expect(report.gate.passed).toBe(false);
+  });
+
+  it("counts condition coverage for the100 percent rule", () => {
+    const gs = makeGs({
+      fields: [
+        { label: "利用目的", required: true },
+        { label: "氏名", required: true, conditionOn: "存在しない項目" },
+      ],
+    });
+    const report = compareGuideToGs(makeGuide(), gs);
+    expect(report.summary.conditions.gs).toBe(1);
+    expect(report.summary.conditions.matched).toBe(0);
+    expect(report.gate.conditionsOk).toBe(false);
   });
 });

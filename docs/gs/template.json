@@ -11,6 +11,8 @@
     { "label": "連絡先", "required": false, "input": "text", "personal": true, "conditionOn": "利用区分" }
   ],
   "documents": ["本人確認書類の写し"],
+  "deadlines": ["14日以内"],
+  "fees": ["無料"],
   "mustNotAsk": ["パスワード", "検索"],
   "notes": "条件付き項目は conditionOn で「どの項目の回答で出るか」を書く。判断に迷った理由もここに残す。"
 }
