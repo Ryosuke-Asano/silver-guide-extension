@@ -50,6 +50,8 @@ export function buildSystemPrompt(): string {
     "10. evidence の sourceId は呼び出し側が示す ID を使い、全 evidence に付ける。",
     "11. guideId・schemaVersion・sources・fictional は出力しない。",
     "12. 余分なキーは禁止。特に nextActions に help、fields 以外に control や choices を付けない。書かれたキーだけを使う。",
+    "13. パスワードやアカウントの設定は本人が元のサイトで行う事。unresolved の required にはしない（案内が必要なら nextActions に書く）。",
+    "14. unresolved.required は「このページの記述に必須なのに、このページから読み取れない事柄」だけにする。書類の細目・別ページや別工程の詳細・手数料の有無が不明という程度の事は required:false。ページに『本人確認書類』等と書かれていればそれを documents にし、種類が分からなくても required:true にしない。",
   ].join("\n");
 }
 
