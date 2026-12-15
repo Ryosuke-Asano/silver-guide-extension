@@ -1,0 +1,16 @@
+{
+  "$comment": "GS（正解データ）v1 のテンプレート。コピーしてページごとに1ファイル作る。reviewers は独立に作成した2名。label は原文の項目名のまま（完全一致で照合）。",
+  "version": 1,
+  "sourceUrl": "https://example.lg.jp/procedures/example",
+  "reviewers": ["作成者A", "作成者B"],
+  "createdOn": "2026-01-01",
+  "fields": [
+    { "label": "氏名", "required": true, "input": "text", "personal": true },
+    { "label": "住所", "required": true, "input": "text", "personal": true },
+    { "label": "利用区分", "required": true, "input": "choice" },
+    { "label": "連絡先", "required": false, "input": "text", "personal": true, "conditionOn": "利用区分" }
+  ],
+  "documents": ["本人確認書類の写し"],
+  "mustNotAsk": ["パスワード", "検索"],
+  "notes": "条件付き項目は conditionOn で「どの項目の回答で出るか」を書く。判断に迷った理由もここに残す。"
+}
