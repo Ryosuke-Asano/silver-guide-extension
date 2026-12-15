@@ -9,6 +9,7 @@ export interface OpenAiCompatOptions {
   model: string;
   /** 試験での差し替え。 */
   fetchImpl?: typeof fetch;
+  /** 既定180秒。推論モデル（reasoning_content 付き）は実ページのペイロードで90秒超かかる（実測94秒）。 */
   timeoutMs?: number;
 }
 
@@ -32,7 +33,7 @@ export function createOpenAiCompatProvider(options: OpenAiCompatOptions): LlmPro
             { role: "user", content: user },
           ],
         }),
-        signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 180_000),
       });
       if (!res.ok) throw new Error(`llm_http_${res.status}`);
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: unknown } }> };
