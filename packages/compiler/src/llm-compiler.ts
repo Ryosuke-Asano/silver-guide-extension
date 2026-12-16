@@ -47,40 +47,82 @@ const isFictionalHost = (url: string) => {
   }
 };
 
-/**
- * JSON 直後に数値制約をクランプする（LLM 出力は信用しない）。
- * HTML の maxlength（255 等）や選択肢の多さは Zod の
- * maxLength≤200・options≤8 で落ちるため、検査前に決定論的に整える。
- * 型検査後にクランプしても遅い（safeParse が先に拒否する）。
- */
-function clampRawDraft(value: unknown): unknown {
-  if (typeof value !== "object" || value === null) return value;
-  const draft = value as { fields?: unknown };
-  if (!Array.isArray(draft.fields)) return value;
-  draft.fields = draft.fields.map((entry) => {
-    if (typeof entry !== "object" || entry === null) return entry;
-    const field = entry as { input?: unknown };
-    const input = field.input;
-    if (typeof input !== "object" || input === null) return entry;
-    const inp = input as { type?: unknown; maxLength?: unknown; options?: unknown };
-    if (inp.type === "text" && typeof inp.maxLength === "number" && Number.isFinite(inp.maxLength)) {
-      field.input = { ...inp, maxLength: Math.min(Math.max(Math.trunc(inp.maxLength), 1), 200) };
+/** 各オブジェクトで許可するキー（strictObject で落ちる余分なキーを検査前に落とす）。 */
+const ALLOWED_KEYS = {
+  field: ["id", "label", "question", "help", "input", "required", "appliesWhen", "terms", "personal", "evidence"],
+  input: {
+    choice: ["type", "options"],
+    boolean: ["type"],
+    date: ["type"],
+    text: ["type", "maxLength"],
+    number: ["type", "min", "max", "unit"],
+  } as Record<string, string[]>,
+  option: ["value", "label"],
+  evidence: ["sourceId", "quote", "locator"],
+  document: ["id", "officialName", "plainDescription", "appliesWhen", "evidence"],
+  nextAction: ["id", "text", "appliesWhen", "evidence"],
+  term: ["id", "word", "explanation"],
+  contact: ["id", "label", "url", "phone", "evidence"],
+  unresolved: ["target", "note", "required"],
+} as const;
+
+function stripUnknownKeys(value: unknown, allowed: readonly string[]): void {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return;
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!allowed.includes(key)) delete record[key];
+  }
+}
+
+function stripEntry(entry: unknown, kind: keyof typeof ALLOWED_KEYS, inputKind?: string): void {
+  if (typeof entry !== "object" || entry === null) return;
+  if (kind === "input") {
+    stripUnknownKeys(entry, ALLOWED_KEYS.input[inputKind ?? ""] ?? ["type"]);
+    const record = entry as { type?: unknown; maxLength?: unknown; options?: unknown };
+    if (record.type === "text" && typeof record.maxLength === "number" && Number.isFinite(record.maxLength)) {
+      record.maxLength = Math.min(Math.max(Math.trunc(record.maxLength), 1), 200);
     }
-    if (inp.type === "choice" && Array.isArray(inp.options)) {
+    if (Array.isArray(record.options)) {
       const seen = new Set<string>();
-      const options = inp.options
+      record.options = record.options
         .filter((option) => {
           if (typeof option !== "object" || option === null) return false;
+          stripUnknownKeys(option, ALLOWED_KEYS.option);
           const value_ = (option as { value?: unknown }).value;
           if (typeof value_ !== "string" || seen.has(value_)) return false;
           seen.add(value_);
           return true;
         })
         .slice(0, 8);
-      field.input = { ...inp, options };
     }
-    return entry;
-  });
+    return;
+  }
+  stripUnknownKeys(entry, ALLOWED_KEYS[kind]);
+  const record = entry as { input?: unknown; evidence?: unknown };
+  if (kind === "field") {
+    const input = record.input as { type?: unknown } | undefined;
+    if (input && typeof input === "object") stripEntry(input, "input", typeof input.type === "string" ? input.type : undefined);
+  }
+  if (Array.isArray(record.evidence)) {
+    for (const item of record.evidence) stripUnknownKeys(item, ALLOWED_KEYS.evidence);
+  }
+}
+
+/**
+ * JSON 直後に数値制約と未知キーを整える（LLM 出力は信用しない）。
+ * - HTML の maxlength（255 等）や選択肢の多さは Zod の maxLength≤200・options≤8 で落ちる
+ * - nextActions への help 追加など余分なキーは strictObject で落ちる（遵守は確率的なので除去で確定させる）
+ * 型検査後に直しても遅い（safeParse が先に拒否する）ため、検査前に行う。
+ */
+function clampRawDraft(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const draft = value as { fields?: unknown; documents?: unknown; nextActions?: unknown; terms?: unknown; contacts?: unknown; unresolved?: unknown };
+  if (Array.isArray(draft.fields)) for (const entry of draft.fields) stripEntry(entry, "field");
+  if (Array.isArray(draft.documents)) for (const entry of draft.documents) stripEntry(entry, "document");
+  if (Array.isArray(draft.nextActions)) for (const entry of draft.nextActions) stripEntry(entry, "nextAction");
+  if (Array.isArray(draft.terms)) for (const entry of draft.terms) stripEntry(entry, "term");
+  if (Array.isArray(draft.contacts)) for (const entry of draft.contacts) stripEntry(entry, "contact");
+  if (Array.isArray(draft.unresolved)) for (const entry of draft.unresolved) stripEntry(entry, "unresolved");
   return value;
 }
 

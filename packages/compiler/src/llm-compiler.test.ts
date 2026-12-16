@@ -258,4 +258,26 @@ describe("createLlmCompiler", () => {
     const date = payload.page.forms[0]!.fields.find((f) => f.name === "move_date")!;
     expect(date.initiallyHidden).toBe(false);
   });
+
+  it("strips stray keys the model adds, like help on nextActions", async () => {
+    const { provider } = draftProvider((sourceId) => {
+      const draft = validDraft(sourceId) as Record<string, unknown>;
+      draft.nextActions = [
+        { id: "apply", text: "14日以内に届け出る", help: "余分なキー", evidence: [{ sourceId, quote: "住み始めた日から14日以内に届け出てください。", extra: "x" }] },
+      ];
+      return draft;
+    });
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    const r = await compile({ url: PAGE });
+    expect(r.kind).toBe("compiled");
+    if (r.kind !== "compiled") return;
+    const action = r.guide.nextActions[0]!;
+    expect(action.text).toBe("14日以内に届け出る");
+    expect(Object.keys(action)).toEqual(["id", "text", "evidence"]);
+    expect(Object.keys(action.evidence[0]!)).toEqual(["sourceId", "quote"]);
+  });
 });
