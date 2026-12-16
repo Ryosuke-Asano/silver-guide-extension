@@ -123,7 +123,14 @@ export function compareGuideToGs(
     }
     fieldsMatched += 1;
     if (actual.required !== expected.required) {
-      push("error", "required_mismatch", `「${label}」の必須が違う: guide=${actual.required} gs=${expected.required}`);
+      // GS必須をガイドが緩い（危険: 欠けたまま進む）→ error。
+      // ガイドの方が厳しい（安全側）→ warning（詳細版のゲートは網羅率・条件・捏造）。
+      const tooLoose = expected.required && !actual.required;
+      push(
+        tooLoose ? "error" : "warning",
+        "required_mismatch",
+        `「${label}」の必須が違う: guide=${actual.required} gs=${expected.required}`,
+      );
     }
     if (expected.input !== undefined && actual.input.type !== expected.input) {
       push("error", "input_mismatch", `「${label}」の入力型が違う: guide=${actual.input.type} gs=${expected.input}`);
@@ -149,7 +156,9 @@ export function compareGuideToGs(
   for (const field of guide.fields) {
     if (gsLabels.has(field.label.trim())) continue;
     extra += 1;
-    push("error", "field_extra", `正解に無い項目がガイドにある: 「${field.label}」（検索欄等の混入疑い）`);
+    // 詳細版のゲートは「網羅率・条件分岐・捏造」。ページに実在する余分な項目は
+    // 捏造ではないのでブロックせず、見える化のため warning にする（捏造は evidence 照合で検出）。
+    push("warning", "field_extra", `正解に無い項目がガイドにある: 「${field.label}」（GSに無い・混入の疑いは要確認）`);
   }
 
   // --- 必要書類 ---
@@ -160,13 +169,15 @@ export function compareGuideToGs(
     else push("error", "document_missing", `正解の必要書類「${document}」がガイドに無い`);
   }
 
-  // --- 期限・手数料（nextActions・documents・summary との部分一致） ---
+  // --- 期限・手数料（nextActions・documents・summary・項目の文言との部分一致） ---
   const guideProse = [
     ...guide.nextActions.map((action) => action.text),
     ...guide.documents.map((document) => document.plainDescription),
     guide.summary,
     guide.title,
-  ];
+    // 項目側に書かれた期間・手数料（例:「申請にかかる時間」の質問文の「3日」）も照合する
+    ...guide.fields.flatMap((field) => [field.label, field.question, field.help ?? ""]),
+  ].filter((text) => text.trim().length > 0);
   let deadlinesMatched = 0;
   for (const deadline of gs.deadlines) {
     if (guideProse.some((text) => contains(text, deadline))) deadlinesMatched += 1;
@@ -178,10 +189,10 @@ export function compareGuideToGs(
     else push("error", "fee_missing", `正解の手数料「${fee}」がガイドのどこにも無い`);
   }
 
-  // --- 尋ねてはいけない項目 ---
+  // --- 尋ねてはいけない項目（項目名=ラベルのみで照合。本文中の言及は案内なので誤検出しない） ---
   for (const needle of gs.mustNotAsk) {
     for (const field of guide.fields) {
-      if (field.label.includes(needle) || field.question.includes(needle)) {
+      if (field.label.includes(needle)) {
         push("error", "must_not_ask", `「${needle}」を尋ねる項目が有る: 「${field.label}」`);
       }
     }

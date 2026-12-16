@@ -110,8 +110,10 @@ describe("compareGuideToGs", () => {
       evidence: [{ sourceId: "src1", quote: "利用目的をお書きください。" }],
     });
     const report = compareGuideToGs(makeGuide({ fields: guide.fields }), makeGs());
-    expect(report.ok).toBe(false);
-    expect(report.findings.some((f) => f.code === "field_extra" && f.message.includes("「q」"))).toBe(true);
+    // 詳細版のゲートは網羅率・条件・捏造で判定するので、余分な項目は warning（ブロックしない）
+    expect(report.ok).toBe(true);
+    const extra = report.findings.find((f) => f.code === "field_extra" && f.message.includes("「q」"));
+    expect(extra?.severity).toBe("warning");
     expect(report.summary.extra).toBe(1);
   });
 
