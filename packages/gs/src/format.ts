@@ -17,6 +17,8 @@ const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD");
  */
 export const GoldenStandardSchema = z.strictObject({
   version: z.literal(1),
+  /** ファイル内の説明（人間向けメモ。照合には使わない） */
+  $comment: z.string().optional(),
   /** 照合対象のページ（正規化済みURL。ガイドの sources[0].url と一致する） */
   sourceUrl: HttpsUrl,
   /** 作成者2名（独立に作成し、突き合わせる） */

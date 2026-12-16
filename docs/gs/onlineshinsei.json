@@ -1,0 +1,25 @@
+{
+  "$comment": "GS下書き（エージェント作成）。説明文型・横浜市 オンライン利用者登録の手続案内。snapshot.txt の見出し・箇条書きから独立に転記（詳細版 spec(b): 確認事項10〜15件）。レビュー: ユーザー（2名独立・κは未実施）。",
+  "version": 1,
+  "sourceUrl": "https://www.city.yokohama.lg.jp/kurashi/kyodo-manabi/library/guide/toroku/onlineshinsei.html",
+  "reviewers": ["MiMo (draft)", "review-pending"],
+  "createdOn": "2026-12-16",
+  "fields": [
+    { "label": "オンラインで登録ができる方", "required": true },
+    { "label": "すでに登録をしている方", "required": false },
+    { "label": "プラスチックの図書館カードを利用したい方", "required": false },
+    { "label": "有効な電子メール", "required": true, "personal": true },
+    { "label": "本人確認書類のアップロード方法", "required": true },
+    { "label": "申請内容の確認", "required": false },
+    { "label": "迷惑メール対策", "required": false },
+    { "label": "画像をアップロードする時の注意事項", "required": false },
+    { "label": "申請受付のメールが届きます", "required": false },
+    { "label": "申請の注意事項", "required": false },
+    { "label": "このページへのお問合せ", "required": false }
+  ],
+  "documents": ["本人確認書類の写し（画像データ）", "勤務先・通学先が確認できる書類"],
+  "deadlines": ["3日程度"],
+  "fees": [],
+  "mustNotAsk": ["パスワード"],
+  "notes": "説明文型はページにフォームが無いため、見出し・箇条書きを確認事項として転記した（詳細版 spec(b)）。ラベルはページ文言に一致させているが、LLM の label 方針と合わない可能性が高い — 初回ゲートの差分を確認し、レビュー時に調整する。手数料の記載は元ページになし（未確認ではなく記載なし）。パスワードの規則は本人がフォームで設定する事柄のため尋ねない（D-10・プロンプト規則13）。"
+}
