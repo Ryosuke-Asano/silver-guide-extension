@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLlmCompiler } from "./llm-compiler.ts";
 import type { Transport } from "./fetch.ts";
-import { buildSystemPrompt } from "./llm-prompt.ts";
+import { buildSystemPrompt, deriveSectionHeadings } from "./llm-prompt.ts";
 import type { LlmCompletionRequest, LlmProvider } from "./provider.ts";
 
 const PAGE = "https://www.example.lg.jp/procedures/residence";
@@ -114,6 +114,7 @@ describe("createLlmCompiler", () => {
     const sourceId = r.guide.sources[0]!.id;
     expect(Object.keys(r.snapshots)).toEqual([sourceId]);
     expect(r.snapshots[sourceId]).toContain("14日以内");
+    // 見出しはすべて下書きでカバー済みなので補充パスは走らない
     expect(requests).toHaveLength(1);
   });
 
@@ -279,5 +280,78 @@ describe("createLlmCompiler", () => {
     expect(action.text).toBe("14日以内に届け出る");
     expect(Object.keys(action)).toEqual(["id", "text", "evidence"]);
     expect(Object.keys(action.evidence[0]!)).toEqual(["sourceId", "quote"]);
+  });
+
+  it("derives a section heading checklist from the body only", () => {
+    const snapshot = [
+      "ナビ",
+      "Top Page",
+      "閉じる",
+      "ここから本文です。",
+      "はじめに（対象者、必要書類）",
+      "申請にかかる時間",
+      "これは説明文です。",
+      "https://example.com/x",
+      "1. 手順",
+      "はじめに（対象者、必要書類）",
+    ].join("\n");
+    expect(deriveSectionHeadings(snapshot)).toEqual(["はじめに（対象者、必要書類）", "申請にかかる時間"]);
+  });
+
+  it("sends the heading checklist in the user payload", async () => {
+    const { provider, requests } = draftProvider(validDraft);
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    await compile({ url: PAGE });
+    const payload = JSON.parse(requests[0]!.user) as { sectionHeadings?: string[] };
+    expect(Array.isArray(payload.sectionHeadings)).toBe(true);
+    // タイトル行はノイズとして除外される
+    expect(payload.sectionHeadings).not.toContain("転入届");
+    expect(payload.sectionHeadings).toContain("住み始めた日");
+  });
+
+  it("runs a repair pass that adds the missing section heading", async () => {
+    // 本文に未カバーの見出し「申請の注意事項」を足したページ
+    const htmlWithExtraHeading = PAGE_HTML.replace(
+      "</body>",
+      "<p>申請の注意事項</p></body>",
+    );
+    const requests: LlmCompletionRequest[] = [];
+    let round = 0;
+    const provider: LlmProvider = {
+      complete: async (request) => {
+        requests.push(request);
+        round += 1;
+        const payload = JSON.parse(request.user) as { sourceId: string };
+        const draft = validDraft(payload.sourceId);
+        if (round > 1) {
+          draft.fields.push({
+            id: "application_notes",
+            label: "申請の注意事項",
+            question: "申請の注意事項は確認しましたか？",
+            input: { type: "boolean" },
+            required: false,
+            personal: false,
+            evidence: [{ sourceId: payload.sourceId, quote: "申請の注意事項" }],
+          } as (typeof draft.fields)[number]);
+        }
+        return JSON.stringify(draft);
+      },
+    };
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport(htmlWithExtraHeading) },
+    });
+    const r = await compile({ url: PAGE });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.user).toContain("repair_headings");
+    expect(requests[1]!.user).toContain("申請の注意事項");
+    expect(r.kind).toBe("compiled");
+    if (r.kind !== "compiled") return;
+    expect(r.guide.fields.some((f) => f.label === "申請の注意事項")).toBe(true);
   });
 });

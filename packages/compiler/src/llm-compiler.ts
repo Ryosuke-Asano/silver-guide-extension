@@ -9,7 +9,7 @@ import {
 import type { Compiler } from "./compiler.ts";
 import { extractPage } from "./extract.ts";
 import { safeFetch, type FetchPolicy } from "./fetch.ts";
-import { buildSystemPrompt, buildUserPayload } from "./llm-prompt.ts";
+import { buildSystemPrompt, buildUserPayload, deriveSectionHeadings, isNoiseHeading } from "./llm-prompt.ts";
 import type { LlmProvider } from "./provider.ts";
 import { normalizeSourceUrl } from "./url.ts";
 
@@ -38,6 +38,19 @@ export interface LlmCompilerOptions {
 
 const deriveId = (prefix: string, url: string) =>
   `${prefix}_${createHash("sha256").update(url).digest("hex").slice(0, 16)}`;
+
+/** 見出しが下書きの項目でカバーされているか（部分一致・双方向）。 */
+function isHeadingCovered(heading: string, draft: LlmGuideDraft): boolean {
+  const normalized = heading.replace(/\s+/g, "");
+  return draft.fields.some((field) => {
+    const label = field.label.replace(/\s+/g, "");
+    return label.includes(normalized) || normalized.includes(label);
+  });
+}
+
+function countUncoveredHeadings(headings: readonly string[], draft: LlmGuideDraft): number {
+  return headings.filter((heading) => !isHeadingCovered(heading, draft)).length;
+}
 
 const isFictionalHost = (url: string) => {
   try {
@@ -100,6 +113,12 @@ function stripEntry(entry: unknown, kind: keyof typeof ALLOWED_KEYS, inputKind?:
   stripUnknownKeys(entry, ALLOWED_KEYS[kind]);
   const record = entry as { input?: unknown; evidence?: unknown };
   if (kind === "field") {
+    const flags = entry as Record<string, unknown>;
+    // モデルが省略しがちなフラグを補う（personal は表示と照合warningのみに使う、
+    // required の欠落は GS照合の required_mismatch として見える）。キャッシュされた
+    // 応答で personal 欠落により全件落ちた実例あり。
+    if (typeof flags.personal !== "boolean") flags.personal = false;
+    if (typeof flags.required !== "boolean") flags.required = false;
     const input = record.input as { type?: unknown } | undefined;
     if (input && typeof input === "object") stripEntry(input, "input", typeof input.type === "string" ? input.type : undefined);
   }
@@ -177,17 +196,58 @@ export function createLlmCompiler(options: LlmCompilerOptions): Compiler {
     };
 
     let response: string;
+    const user = buildUserPayload({ url: target, sourceId, sourceTitle: source.title, extraction });
+    const system = buildSystemPrompt();
     try {
-      response = await options.provider.complete({
-        system: buildSystemPrompt(),
-        user: buildUserPayload({ url: target, sourceId, sourceTitle: source.title, extraction }),
-      });
+      response = await options.provider.complete({ system, user });
     } catch {
       return { kind: "failed", reason: "llm_unavailable", retryable: true };
     }
 
-    const draft = parseDraft(response);
+    let draft = parseDraft(response);
     if (!draft) return { kind: "failed", reason: "llm_invalid_output", retryable: true };
+
+    // 見出しの欠けを検出し、1回だけ補充を頼む（毎回の項目漏れ対策・揺らぎの抑制）。
+    const headings = deriveSectionHeadings(snapshot, extraction.title);
+    const uncoveredBefore = countUncoveredHeadings(headings, draft);
+    if (uncoveredBefore > 0) {
+      try {
+        const firstDraft = draft;
+        const missingHeadings = headings.filter((heading) => !isHeadingCovered(heading, firstDraft));
+        const repairResponse = await options.provider.complete({
+          system,
+          user: buildUserPayload(
+            { url: target, sourceId, sourceTitle: source.title, extraction },
+            { repairHeadings: missingHeadings },
+          ),
+        });
+        const repaired = parseDraft(repairResponse);
+        if (repaired && countUncoveredHeadings(headings, repaired) < uncoveredBefore) draft = repaired;
+      } catch {
+        // 補充に失敗しても最初の下書きで進める
+      }
+    }
+
+    // 最終保険: それでも欠けている見出しはコードで最低限の項目を補う
+    // （ノイズ除外済みの見出しだけを機械的に足す。quality は validateGuide と GS照合で検査される）。
+    let injected = 0;
+    for (const heading of headings) {
+      if (injected >= 14) break;
+      if (isHeadingCovered(heading, draft)) continue;
+      if (isNoiseHeading(heading, extraction.title)) continue;
+      if (draft.nextActions.some((action) => action.text.includes(heading))) continue;
+      if (draft.documents.some((document) => document.plainDescription.includes(heading))) continue;
+      draft.fields.push({
+        id: deriveId("item", heading),
+        label: heading,
+        question: `${heading}について、案内の内容で問題ないか確認してください。`,
+        input: { type: "boolean" },
+        required: false,
+        personal: false,
+        evidence: [{ sourceId, quote: heading }],
+      });
+      injected += 1;
+    }
 
     const candidate: GuideDefinition = {
       schemaVersion: 1,
