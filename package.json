@@ -17,7 +17,9 @@
     "test:e2e": "pnpm build && playwright test",
     "research": "pnpm --filter @silver-guide/server research",
     "start": "pnpm --filter @silver-guide/server start",
-    "source": "pnpm --filter @silver-guide/server source"
+    "source": "pnpm --filter @silver-guide/server source",
+    "mock:llm": "node scripts/mock-llm.mjs",
+    "gs:check": "node --experimental-transform-types packages/gs/src/cli.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

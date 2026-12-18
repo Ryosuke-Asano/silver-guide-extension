@@ -32,6 +32,9 @@ importers:
       '@silver-guide/fixtures':
         specifier: workspace:*
         version: link:../../packages/fixtures
+      '@silver-guide/gs':
+        specifier: workspace:*
+        version: link:../../packages/gs
       '@silver-guide/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -92,6 +95,15 @@ importers:
       '@silver-guide/schema':
         specifier: workspace:*
         version: link:../schema
+
+  packages/gs:
+    dependencies:
+      '@silver-guide/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/runtime:
     dependencies:
