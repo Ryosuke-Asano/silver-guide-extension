@@ -19,6 +19,8 @@ export interface ServerConfig {
   autoPublish: boolean;
   /** ビルド済みWeb（apps/web/dist）を配信する場合のパス。 */
   webDist: string | null;
+  /** GS（正解データ）のディレクトリ（D-13）。既定はリポジトリの docs/gs。 */
+  gsPath: string;
   /** LINE の設定。未設定の項目は null（「設定待ち」）。 */
   line: {
     channelSecret: string | null;
@@ -80,6 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowFictional,
     autoPublish: optional(env.AUTO_PUBLISH) === null ? true : optional(env.AUTO_PUBLISH) === "1",
     webDist: optional(env.WEB_DIST),
+    gsPath: optional(env.GS_PATH) ?? fromServerRoot("../docs/gs"),
     line: {
       channelSecret: optional(env.LINE_CHANNEL_SECRET),
       accessToken: optional(env.LINE_CHANNEL_ACCESS_TOKEN),

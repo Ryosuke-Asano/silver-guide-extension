@@ -16,6 +16,7 @@
     "@hono/node-server": "2.1.11",
     "@silver-guide/compiler": "workspace:*",
     "@silver-guide/fixtures": "workspace:*",
+    "@silver-guide/gs": "workspace:*",
     "@silver-guide/runtime": "workspace:*",
     "@silver-guide/schema": "workspace:*",
     "hono": "4.13.23"

@@ -4,7 +4,7 @@ import { SAKURA_MOVING } from "@silver-guide/fixtures";
 import { describe, expect, it } from "vitest";
 import { createAllowlist, loadAllowlist } from "../sources/allowlist.ts";
 import { ConversionService } from "./conversions.ts";
-import { MOVING_URL, testDeps } from "../test-support.ts";
+import { MOVING_URL, fixtureFailingGs, fixturePassingGs, testDeps, writeGsDir } from "../test-support.ts";
 
 const OWNER = "owner-token-a";
 
@@ -200,6 +200,23 @@ describe("automatic publication (D-11)", () => {
   it("does not publish fictional guides where they are not allowed (production)", async () => {
     const t = testDeps({ autoPublish: { allowFictional: false } });
     expect((await convert(t, MOVING_URL)).status).toBe("awaiting_review");
+  });
+
+  it("holds a candidate when the GS gate fails and audits the block (D-13)", async () => {
+    const gsPath = writeGsDir({ "moving.json": fixtureFailingGs() });
+    const t = testDeps({ autoPublish: { allowFictional: true, newCode: () => "gsgate" }, gsPath });
+    const view = await convert(t, MOVING_URL);
+    expect(view.status).toBe("awaiting_review");
+    expect(t.store.getVersion(SAKURA_MOVING.guideId, 1)?.status).toBe("candidate");
+    expect(t.store.auditEvents().map((e) => e.name)).toContain("gs_gate_blocked");
+  });
+
+  it("auto-publishes when the GS gate passes (D-13)", async () => {
+    const gsPath = writeGsDir({ "moving.json": fixturePassingGs() });
+    const t = testDeps({ autoPublish: { allowFictional: true, newCode: () => "gsgate" }, gsPath });
+    const view = await convert(t, MOVING_URL);
+    expect(view.status).toBe("available");
+    expect(t.store.getVersion(SAKURA_MOVING.guideId, 1)?.status).toBe("published");
   });
 
   it("publishes a pending candidate left from before when it is requested again", async () => {

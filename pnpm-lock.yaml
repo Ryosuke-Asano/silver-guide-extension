@@ -32,6 +32,9 @@ importers:
       '@silver-guide/fixtures':
         specifier: workspace:*
         version: link:../../packages/fixtures
+      '@silver-guide/gs':
+        specifier: workspace:*
+        version: link:../../packages/gs
       '@silver-guide/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime

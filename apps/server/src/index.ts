@@ -44,6 +44,7 @@ const conversions = new ConversionService({
   allowlist,
   now: Date.now,
   newId: randomUUID,
+  gsPath: config.gsPath,
   ...(config.autoPublish ? { autoPublish: { allowFictional: config.allowFictional } } : {}),
 });
 
