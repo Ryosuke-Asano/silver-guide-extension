@@ -354,4 +354,38 @@ describe("createLlmCompiler", () => {
     if (r.kind !== "compiled") return;
     expect(r.guide.fields.some((f) => f.label === "申請の注意事項")).toBe(true);
   });
+
+  it("restores a page radio group to choice when the model emits text", async () => {
+    const htmlWithRadio = PAGE_HTML.replace(
+      "</form>",
+      '<label>予約受取館</label><input type="radio" name="pickup" value="lib"><input type="radio" name="pickup" value="van"><input type="radio" name="pickup" value="agent"></form>',
+    );
+    const { provider } = draftProvider((sourceId) => {
+      const draft = validDraft(sourceId) as Record<string, unknown>;
+      draft.fields = [
+        ...((draft.fields as unknown[]) as Array<Record<string, unknown>>),
+        {
+          id: "pickup_library",
+          label: "予約受取館",
+          question: "どこで受け取りますか？",
+          input: { type: "text", maxLength: 100 },
+          required: false,
+          personal: false,
+          evidence: [{ sourceId, quote: "住み始めた日から14日以内に届け出てください。" }],
+        },
+      ];
+      return draft;
+    });
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport(htmlWithRadio) },
+    });
+    const r = await compile({ url: PAGE });
+    expect(r.kind).toBe("compiled");
+    if (r.kind !== "compiled") return;
+    const pickup = r.guide.fields.find((f) => f.label === "予約受取館")!;
+    expect(pickup.input.type).toBe("choice");
+    if (pickup.input.type === "choice") expect(pickup.input.options).toHaveLength(3);
+  });
 });

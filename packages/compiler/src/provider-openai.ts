@@ -28,8 +28,10 @@ export function createOpenAiCompatProvider(options: OpenAiCompatOptions): LlmPro
         body: JSON.stringify({
           model: options.model,
           temperature: 0,
-          // 推論モデルが長考するとプロキシ側の約300秒で接続を切られる（実測305秒で切断）。
-          // 低努力なら23秒で完了するため、こちらを既定にする。
+          // このバックエンドは思考が max_tokens(8192) を使い切って content を空にする
+          // （finish=length / reasoning_tokens=8192 を実測、フォーム型で必発）。
+          // 思考を切り、JSON を必ず出力させる。reasoning_effort も併記（効かない backend は無視される）。
+          chat_template_kwargs: { enable_thinking: false },
           reasoning_effort: "low",
           max_tokens: 8192,
           messages: [

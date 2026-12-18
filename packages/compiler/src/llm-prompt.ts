@@ -80,9 +80,9 @@ export function isNoiseHeading(line: string, title?: string): boolean {
 /**
  * 本文の見出し候補を抽出する（ペイロードのチェックリスト用）。
  * ナビの混入を避けるため「ここから本文」マーカー以降を使う（無い場合は全文）。
- * 短い行・句点で終わらない行・ノイズ行だけを候補にする。
+ * 短い行・句点で終わらない行・ノイズ行・フォームの選択肢テキストだけを候補にする。
  */
-export function deriveSectionHeadings(snapshot: string, title?: string): string[] {
+export function deriveSectionHeadings(snapshot: string, title?: string, exclude?: ReadonlySet<string>): string[] {
   const lines = snapshot.split("\n").map((line) => line.trim());
   const marker = lines.findIndex((line) => /ここから本文|^\s*本文\s*$/.test(line));
   const body = marker >= 0 ? lines.slice(marker + 1) : lines;
@@ -94,12 +94,29 @@ export function deriveSectionHeadings(snapshot: string, title?: string): string[
     if (/^[-・※（(【■□●○]|https?:/.test(line)) continue;
     if (/^[０-９\d]+[.．、)]/.test(line)) continue;
     if (isNoiseHeading(line, title)) continue;
+    if (exclude?.has(line)) continue;
     if (seen.has(line)) continue;
     seen.add(line);
     headings.push(line);
     if (headings.length >= 30) break;
   }
   return headings;
+}
+
+/** フォームの選択肢テキスト（option の label/value）— 見出し候補から除外する。 */
+export function optionTextsOf(extraction: PageExtraction): Set<string> {
+  const texts = new Set<string>();
+  for (const form of extraction.forms) {
+    for (const field of form.fields) {
+      for (const option of field.options) {
+        const label = option.label.trim();
+        const value = option.value.trim();
+        if (label) texts.add(label);
+        if (value) texts.add(value);
+      }
+    }
+  }
+  return texts;
 }
 
 /**
@@ -122,7 +139,7 @@ export function buildUserPayload(
       url: payload.url,
       sourceId: payload.sourceId,
       sourceTitle: payload.sourceTitle,
-      sectionHeadings: deriveSectionHeadings(payload.extraction.text, payload.extraction.title),
+      sectionHeadings: deriveSectionHeadings(payload.extraction.text, payload.extraction.title, optionTextsOf(payload.extraction)),
       ...(options.repairHeadings && options.repairHeadings.length > 0
         ? { repair_headings: [...options.repairHeadings] }
         : {}),
