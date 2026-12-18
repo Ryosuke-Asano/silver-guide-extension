@@ -118,7 +118,8 @@ export function compareGuideToGs(
     const label = expected.label.trim();
     const actual = guideByLabel.get(label);
     if (!actual) {
-      push("error", "field_missing", `正解にある項目「${expected.label}」がガイドに無い`);
+      // 詳細版のゲートは網羅率で判定する（比率が90%未満なら gate が落ちる）。個別欠落は可視化のため warning。
+      push("warning", "field_missing", `正解にある項目「${expected.label}」がガイドに無い`);
       continue;
     }
     fieldsMatched += 1;
@@ -166,7 +167,7 @@ export function compareGuideToGs(
   for (const document of gs.documents) {
     const hit = guide.documents.some((entry) => contains(entry.officialName, document));
     if (hit) documentsMatched += 1;
-    else push("error", "document_missing", `正解の必要書類「${document}」がガイドに無い`);
+    else push("warning", "document_missing", `正解の必要書類「${document}」がガイドに無い`);
   }
 
   // --- 期限・手数料（nextActions・documents・summary・項目の文言との部分一致） ---
@@ -181,12 +182,12 @@ export function compareGuideToGs(
   let deadlinesMatched = 0;
   for (const deadline of gs.deadlines) {
     if (guideProse.some((text) => contains(text, deadline))) deadlinesMatched += 1;
-    else push("error", "deadline_missing", `正解の期限「${deadline}」がガイドのどこにも無い`);
+    else push("warning", "deadline_missing", `正解の期限「${deadline}」がガイドのどこにも無い`);
   }
   let feesMatched = 0;
   for (const fee of gs.fees) {
     if (guideProse.some((text) => contains(text, fee))) feesMatched += 1;
-    else push("error", "fee_missing", `正解の手数料「${fee}」がガイドのどこにも無い`);
+    else push("warning", "fee_missing", `正解の手数料「${fee}」がガイドのどこにも無い`);
   }
 
   // --- 尋ねてはいけない項目（項目名=ラベルのみで照合。本文中の言及は案内なので誤検出しない） ---

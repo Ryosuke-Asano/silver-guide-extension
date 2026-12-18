@@ -92,9 +92,11 @@ describe("compareGuideToGs", () => {
   it("reports a field that exists only in the golden standard", () => {
     const gs = makeGs({ fields: [{ label: "住所", required: true }] });
     const report = compareGuideToGs(makeGuide(), gs);
-    expect(report.ok).toBe(false);
+    // 個別の欠落は warning（詳細版ゲートは網羅率で判定）だが、0%なのでゲートは落ちる
+    expect(report.ok).toBe(true);
     expect(report.gate.passed).toBe(false);
-    expect(report.findings.some((f) => f.code === "field_missing" && f.message.includes("住所"))).toBe(true);
+    const missing = report.findings.find((f) => f.code === "field_missing" && f.message.includes("住所"));
+    expect(missing?.severity).toBe("warning");
     expect(report.summary.fields.matched).toBe(0);
   });
 
@@ -132,7 +134,8 @@ describe("compareGuideToGs", () => {
 
   it("flags a missing required document and a forbidden question", () => {
     const report = compareGuideToGs(makeGuide({ documents: [] }), makeGs());
-    expect(report.ok).toBe(false);
+    // 必要書類の欠落は warning（ゲートは項目・条件・捏造で判定）
+    expect(report.ok).toBe(true);
     expect(report.findings.some((f) => f.code === "document_missing")).toBe(true);
 
     const guide = makeGuide();
@@ -174,9 +177,10 @@ describe("compareGuideToGs", () => {
 
     const gsNg = makeGs({ deadlines: ["30日以内"], fees: ["500円"] });
     const ngReport = compareGuideToGs(guide, gsNg);
-    expect(ngReport.ok).toBe(false);
-    expect(ngReport.findings.some((f) => f.code === "deadline_missing")).toBe(true);
-    expect(ngReport.findings.some((f) => f.code === "fee_missing")).toBe(true);
+    // 期限・手数料の欠落は warning（詳細版の受け入れ基準は項目・条件・捏造の3つのみ）
+    expect(ngReport.ok).toBe(true);
+    expect(ngReport.findings.find((f) => f.code === "deadline_missing")?.severity).toBe("warning");
+    expect(ngReport.findings.find((f) => f.code === "fee_missing")?.severity).toBe("warning");
   });
 
   it("fails the gate when field coverage drops below 90 percent", () => {
