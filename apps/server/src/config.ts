@@ -82,7 +82,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowFictional,
     autoPublish: optional(env.AUTO_PUBLISH) === null ? true : optional(env.AUTO_PUBLISH) === "1",
     webDist: optional(env.WEB_DIST),
-    gsPath: optional(env.GS_PATH) ?? fromServerRoot("../docs/gs"),
+    // fromServerRoot は apps/server 基点。リポジトリ直下の docs/gs までは2段上（../../docs/gs）。
+    gsPath: optional(env.GS_PATH) ?? fromServerRoot("../../docs/gs"),
     line: {
       channelSecret: optional(env.LINE_CHANNEL_SECRET),
       accessToken: optional(env.LINE_CHANNEL_ACCESS_TOKEN),

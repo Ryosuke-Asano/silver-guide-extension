@@ -49,7 +49,10 @@ export function gsGateAllows(
   const gs = loadGsFor(gsDir, sourceUrl);
   if (!gs) return { allowed: true, blockedReason: null };
   const report = compareGuideToGs(guide, gs, { snapshots });
-  if (report.gate.passed) return { allowed: true, blockedReason: null };
+  if (report.gate.passed) {
+    console.log(`[gs-gate] passed ${guide.guideId}: coverage=${(report.summary.fields.coverage * 100).toFixed(1)}%`);
+    return { allowed: true, blockedReason: null };
+  }
   const parts: string[] = [];
   if (!report.gate.fieldsCoverageOk) parts.push(`coverage=${(report.summary.fields.coverage * 100).toFixed(1)}%`);
   if (!report.gate.conditionsOk) parts.push("conditions<100%");
