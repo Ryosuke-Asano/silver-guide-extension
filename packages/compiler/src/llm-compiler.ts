@@ -9,7 +9,7 @@ import {
 import type { CompileResult, Compiler } from "./compiler.ts";
 import { extractPage } from "./extract.ts";
 import { safeFetch, type FetchPolicy } from "./fetch.ts";
-import { buildSystemPrompt, buildUserPayload, deriveSectionHeadings, isNoiseHeading, optionTextsOf } from "./llm-prompt.ts";
+import { buildSystemPrompt, buildUserPayload, deriveSectionHeadings, isFormTypePage, isNoiseHeading, optionTextsOf } from "./llm-prompt.ts";
 import type { LlmProvider } from "./provider.ts";
 import { normalizeSourceUrl } from "./url.ts";
 
@@ -146,7 +146,16 @@ function stripEntry(entry: unknown, kind: keyof typeof ALLOWED_KEYS, inputKind?:
 function clampRawDraft(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
   const draft = value as { fields?: unknown; documents?: unknown; nextActions?: unknown; terms?: unknown; contacts?: unknown; unresolved?: unknown };
-  if (Array.isArray(draft.fields)) for (const entry of draft.fields) stripEntry(entry, "field");
+  if (Array.isArray(draft.fields)) {
+    // 「1月」「12日」等の純粋な日付断片は select の選択肢を分解した産物なので落とす
+    const kept = (draft.fields as unknown[]).filter((entry) => {
+      if (typeof entry !== "object" || entry === null) return true;
+      const label = (entry as { label?: unknown }).label;
+      return !(typeof label === "string" && /^[0-9０-９]{1,2}[月日]$/.test(label.trim()));
+    });
+    draft.fields = kept;
+    for (const entry of kept) stripEntry(entry, "field");
+  }
   if (Array.isArray(draft.documents)) for (const entry of draft.documents) stripEntry(entry, "document");
   if (Array.isArray(draft.nextActions)) for (const entry of draft.nextActions) stripEntry(entry, "nextAction");
   if (Array.isArray(draft.terms)) for (const entry of draft.terms) stripEntry(entry, "term");
@@ -209,6 +218,8 @@ export function createLlmCompiler(options: LlmCompilerOptions): Compiler {
     const system = buildSystemPrompt();
     // 見出しの欠けを検出し、1回だけ補充を頼む（毎回の項目漏れ対策・揺らぎの抑制）。
     const headings = deriveSectionHeadings(snapshot, extraction.title, optionTextsOf(extraction));
+    // フォーム型は見出し由来の補完を入れない（フォーム項目を主軸にする・詳細版F-01）
+    const formType = isFormTypePage(extraction);
     let finalResult: CompileResult | null = null;
 
     // 検査に落ちたときは1回だけ作り直す（thinking off で品質が揺れるため）。
@@ -226,7 +237,7 @@ export function createLlmCompiler(options: LlmCompilerOptions): Compiler {
         continue;
       }
 
-      if (attempt === 1) {
+      if (attempt === 1 && !formType) {
         const uncoveredBefore = countUncoveredHeadings(headings, draft);
         if (uncoveredBefore > 0) {
           try {
@@ -246,8 +257,9 @@ export function createLlmCompiler(options: LlmCompilerOptions): Compiler {
 
       // 最終保険: それでも欠けている見出しはコードで最低限の項目を補う
       // （ノイズ除外済みの見出しだけを機械的に足す。quality は validateGuide と GS照合で検査される）。
+      // フォーム型では実行しない（フォーム項目以外を増やさない）。
       let injected = 0;
-      for (const heading of headings) {
+      for (const heading of formType ? [] : headings) {
         if (injected >= 14) break;
         if (isHeadingCovered(heading, draft)) continue;
         if (isNoiseHeading(heading, extraction.title)) continue;

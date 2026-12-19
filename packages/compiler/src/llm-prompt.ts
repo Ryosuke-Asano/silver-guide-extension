@@ -56,6 +56,7 @@ export function buildSystemPrompt(): string {
     "16. 同じ label を複数の項目に使わない。label は必ずページのセクション見出しの文言をそのまま使う — 箇条書きの項目名（例:「本人確認書類の写し」）で見出し（例:「オンライン利用者登録に必要なもの」）を代替しない。「注意事項」の一括名ではなく、実在する具体的な見出し（例: 「入力時の注意事項」「画像をアップロードする時の注意事項」）を使う。",
     "17. ペイロードの sectionHeadings は本文から抽出した見出しの候補リストである。ここから、本人に確認すべき内容を持つ見出しを label として fields に必ず立てる。対象者・必要なもの・入力・アップロード・完了の流れ・期間・注意・お問合せの各系統を必ずカバーし、合計10〜15件にする。メニューの項目選択（新規登録／登録更新など）は除外してよい。",
     "18. ペイロードに repair_headings がある場合、それは初回出力で欠けていた見出しの補充依頼である。これらの見出しは、質問としての価値が低いように見える案内・注意・連絡・周知の内容でも、1件ずつ必ず fields の項目として作る（question はその内容を平易な確認文に言い換える。例:「迷惑メール対策について、設定はできますか？」）。全体を欠けのない完成版 JSON として最初から出力し直す。",
+    "19. フォーム型のページ（入力欄が5つ以上あるページ）では、fields はフォームの入力欄をそのまま項目にする。メニュー・ナビ・説明見出し・リンク先は項目にしない。select の選択肢（年月日など）を1項目ずつに分解しない（選択肢は input.options の中に入れる）。fields の合計は15件以内を目安にする。",
   ].join("\n");
 }
 
@@ -103,6 +104,12 @@ export function deriveSectionHeadings(snapshot: string, title?: string, exclude?
   return headings;
 }
 
+/** フォーム型のページか（入力欄が5つ以上）。詳細版 F-01 の受け入れ基準は
+ * 「必須フォーム項目の90%以上」なので、フォーム型はフォーム項目を主軸にする。 */
+export function isFormTypePage(extraction: PageExtraction): boolean {
+  return extraction.forms.some((form) => form.fields.filter((field) => !field.sensitive).length >= 5);
+}
+
 /** フォームの選択肢テキスト（option の label/value）— 見出し候補から除外する。 */
 export function optionTextsOf(extraction: PageExtraction): Set<string> {
   const texts = new Set<string>();
@@ -139,7 +146,10 @@ export function buildUserPayload(
       url: payload.url,
       sourceId: payload.sourceId,
       sourceTitle: payload.sourceTitle,
-      sectionHeadings: deriveSectionHeadings(payload.extraction.text, payload.extraction.title, optionTextsOf(payload.extraction)),
+      // フォーム型は見出しチェックリストを渡さない（フォーム項目を主軸にするため）
+      ...(isFormTypePage(payload.extraction)
+        ? {}
+        : { sectionHeadings: deriveSectionHeadings(payload.extraction.text, payload.extraction.title, optionTextsOf(payload.extraction)) }),
       ...(options.repairHeadings && options.repairHeadings.length > 0
         ? { repair_headings: [...options.repairHeadings] }
         : {}),

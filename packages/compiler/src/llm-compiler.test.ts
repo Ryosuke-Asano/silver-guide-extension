@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createLlmCompiler } from "./llm-compiler.ts";
+import { createLlmCompiler, parseDraft } from "./llm-compiler.ts";
 import type { Transport } from "./fetch.ts";
-import { buildSystemPrompt, deriveSectionHeadings } from "./llm-prompt.ts";
+import { extractPage } from "./extract.ts";
+import { buildSystemPrompt, deriveSectionHeadings, isFormTypePage } from "./llm-prompt.ts";
 import type { LlmCompletionRequest, LlmProvider } from "./provider.ts";
 
 const PAGE = "https://www.example.lg.jp/procedures/residence";
@@ -387,5 +388,53 @@ describe("createLlmCompiler", () => {
     const pickup = r.guide.fields.find((f) => f.label === "予約受取館")!;
     expect(pickup.input.type).toBe("choice");
     if (pickup.input.type === "choice") expect(pickup.input.options).toHaveLength(3);
+  });
+
+  it("treats a page with many inputs as form type and drops date-fragment labels", () => {
+    const formHtml = `<!doctype html><html><head><title>フォーム</title></head><body>
+<form>${Array.from({ length: 6 }, (_, i) => `<label>項目${i}</label><input name="f${i}">`).join("")}</form>
+</body></html>`;
+    const formExtraction = extractPage(formHtml, "https://example.lg.jp/x");
+    expect(isFormTypePage(formExtraction)).toBe(true);
+
+    const draft = validDraft("page_x");
+    draft.fields.push({
+      id: "month_jan",
+      label: "1月",
+      question: "1月？",
+      input: { type: "boolean" },
+      required: false,
+      personal: false,
+      evidence: [{ sourceId: "page_x", quote: "住み始めた日から14日以内に届け出てください。" }],
+    } as (typeof draft.fields)[number]);
+    const parsed = parseDraft(JSON.stringify(draft));
+    expect(parsed).not.toBeNull();
+    expect(parsed!.fields.some((f) => f.label === "1月")).toBe(false);
+    expect(parsed!.fields.some((f) => f.label === "氏名")).toBe(true);
+  });
+
+  it("omits the section checklist on form-type pages", async () => {
+    const formHtml = `<!doctype html><html><head><title>フォーム</title></head><body>
+<form>${Array.from({ length: 6 }, (_, i) => `<label>項目${i}</label><input name="f${i}">`).join("")}</form>
+</body></html>`;
+    const { provider, requests } = draftProvider(validDraft);
+    const compile = createLlmCompiler({
+      provider,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport(formHtml) },
+    });
+    await compile({ url: PAGE });
+    const payload = JSON.parse(requests[0]!.user) as { sectionHeadings?: string[] };
+    expect(payload.sectionHeadings).toBeUndefined();
+    // 解説ページ（既定の PAGE_HTML）ではチェックリストが付く
+    const { provider: p2, requests: r2 } = draftProvider(validDraft);
+    const compile2 = createLlmCompiler({
+      provider: p2,
+      allow: allowOnly(PAGE),
+      fetchPolicy: { transport: htmlTransport() },
+    });
+    await compile2({ url: PAGE });
+    const payload2 = JSON.parse(r2[0]!.user) as { sectionHeadings?: string[] };
+    expect(Array.isArray(payload2.sectionHeadings)).toBe(true);
   });
 });
