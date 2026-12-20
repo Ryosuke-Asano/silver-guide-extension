@@ -269,6 +269,18 @@ GS下書きはエージェントがページ資料から起こし、レビュー
 - `DEV_PREVIEW=1` 併用は起動時に **拒否**（`DEV_PREVIEW must not be enabled in production`）— 架空ガイドの拒否は `config.test.ts`（SG-17）で自動試験済み
 - 本番VMへの配備・`.env` の設定は未実施（ユーザー判断で保留中）
 
+### 本番配備と実接続（2026-12-20・D1〜D3）
+
+| 項目 | 結果 | 記録 |
+| --- | --- | --- |
+| D1 コード更新 | 合格 | `update.sh` 実行 → VM は **`c3eee8d`（PR #6 マージ済み最新）** でビルド・再起動、`/health` OK |
+| D2 設定 | 合格 | `/etc/silver-guide/env` に LLM4項目を転送（値はチャット・リポジトリに出さず SSH 経由のみ）。`NODE_ENV=production` を追加し **`fictional=false`**（本番ガード有効）。起動ログ: `llm: litellm/mac-large-uncensored` |
+| D3 外部疎通 | 合格 | `https://silver-guide.duckdns.org/health` 200・ルート200（外部HTTPS） |
+| D3 実変換×実LLM×GSゲート | 合格 | 実ページ（説明文型）を変換 → サーバーログに **`[gs-gate] passed … coverage=100.0%`** → **ガイド公開** `/p/3njshkccha`（`sg guide list` で published 確認） |
+| D3 ガイドページの外部表示 | 合格 | `/p/3njshkccha` が200・タイトル「オンラインで図書館の利用者登録をする｜Silver Guide」 |
+
+**本番の構成**: 本番許可リスト（実在2ページ）・LLM実接続・GSゲート有効・`AUTO_PUBLISH` 既定ON（ゲート通過分のみ）・開発プレビュー無効（`devPreview=false`・設計どおり）。実LINE（Webhook/LIFF）の設定は従来どおりで、**実機でのLINE一環は未実施**（保留の方針どおり）。
+
 ### D-13 ゲートの実地確認と品質改善（2026-12-19）
 
 | 確認 | 区分 | 結果 | 記録 |
