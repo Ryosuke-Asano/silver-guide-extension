@@ -1,6 +1,6 @@
 # Silver Guide（Web/LINE版）
 
-家族が行政手続きページのURLをWebアプリに入力すると、既存のフォーム・説明文から会話型ガイドを作り、検証・人間承認のあとにガイドURLを発行します。家族はそのURLを自分のLINEから親・祖父母などへ送り、受け取った本人がSilver GuideのLINE公式アカウントで、自分の意思で手続きの準備を進めます。最終成果物は、本人が窓口へ持参できるメモと必要書類チェックリスト（L2）です。
+家族が行政手続きページのURLをWebアプリに入力すると、既存のフォーム・説明文から会話型ガイドを作り、自動の検査に通ったらガイドURLを発行します（人の承認は D-11 で既定では省略）。家族はそのURLを自分のLINEから親・祖父母などへ送り、受け取った本人がSilver GuideのLINE公式アカウントで、自分の意思で手続きの準備を進めます。最終成果物は、本人が窓口へ持参できるメモと必要書類チェックリスト（L2）です。
 
 > Silver Guideは行政の公式窓口ではなく、申請の送信や代理申請は行いません。家族からの依頼が開始のきっかけになること等は、検証中の仮説です。
 
@@ -13,11 +13,14 @@
 
 ## 実装状況
 
-段階2（一連の画面）まで。
+段階4（Compiler）の途中まで。**引き継ぐ方は、まず [docs/handoff.md](docs/handoff.md) を読んでください。**
 
 - 段階1：スキーマ、条件DSL、公開前の静的検査、決定論的な会話 Runtime、L2 メモ・確認リストがあります。
 - 段階2：依頼者向けの Web 画面（URL入力・状態表示・共有）、SQLite への保存、承認CLI、公開ガイドページ、開発用の LINE 風プレビューがあります。
-- 変換は、開発用の架空ガイドを返す fixture Compiler で代用しています。実ページの取得・LLM・実 LINE 接続はまだありません。
+- 段階3：LINE Webhook（署名検証・重複除去・再起動後の処理）、本人のセッション保存と24時間後の削除、開始コード、ガイドページから LINE への導線、LIFF の完了画面、評価用の開始コードと研究用記録があります。
+- Google Cloud に配備し、実機の LINE で窓口メモ（L2）まで一巡できることを確認済みです（手順は [docs/deploy-gcp.md](docs/deploy-gcp.md)。LINE の値が未設定の環境では「設定待ち」で動きます）。
+- 段階4：許可リストの実在ページの安全な取得と、フォーム項目・本文の抽出まで。**抽出結果をガイドに組み立てる LLM は未実装**で、変換は開発用の架空ガイドを返す fixture Compiler で代用しています。
+- 検査に通ったガイドは人の承認なしで公開します（D-11）。
 
 要件ごとの状況は [docs/verification.md](docs/verification.md) に記録しています。
 
@@ -40,9 +43,13 @@ pnpm install --frozen-lockfile
 | `pnpm dev:server` | Hono サーバーを `http://localhost:8787` で起動（`PORT` で変更可） |
 | `pnpm dev:web` | Vite 開発サーバー。`/api` と `/health` はサーバーへ中継 |
 | `pnpm play [moving\|certificate]` | 架空ガイドの会話をターミナルで試す。番号でボタン、それ以外は文字として送る（開発用。LINE の検証ではない） |
-
 | `pnpm guide <list\|review\|approve\|reject\|revoke>` | ガイドの承認CLI（チーム担当者用）。`approve` などには `--by <担当者名>` が必要 |
+| `pnpm source inspect <URL> [--save <フォルダー>]` | 許可リストの実在ページを1回取得し、フォームの項目と本文の要約を表示（承認担当・正解データ作成者用）。繰り返し実行しない |
+| `pnpm research <issue\|export>` | 評価用の開始コードの発行と、研究用記録の CSV 出力（研究担当者用、D-04） |
+| `pnpm start` | ビルド済みサーバーを起動（リポジトリ直下の `.env` を読み込む） |
 | `pnpm test:e2e` | ビルドしてから Playwright で一巡を試す。初回は `pnpm exec playwright install chromium` が必要 |
+
+設定は `.env.example` をコピーして `.env` を作り、値を入れます（`.env` は Git に入りません）。VS Code の F5 と `pnpm start` は `.env` を自動で読み込みます。
 
 ## 手元で一巡を試す
 
@@ -53,16 +60,10 @@ pnpm install --frozen-lockfile
    $env:DEV_PREVIEW = "1"; $env:WEB_DIST = "apps/web/dist"; node apps/server/dist/index.js
    ```
 
-2. ブラウザーで `http://localhost:8787` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押します。「確認待ち」になります。
-3. 別のターミナルで、担当者として内容を確認して承認します。
+2. ブラウザーで `http://localhost:8787` を開き、`https://sakura-city.invalid/procedures/moving-in` を入れて「ガイドを作る」を押します。自動の検査に通るとすぐ公開され（[D-11](docs/decisions.md)）、「利用できます」になって依頼文とガイドURLが出ます。
+3. ガイドURLを開いて「開発用プレビューで試す」から会話し、窓口メモまで進めます。
 
-   ```powershell
-   pnpm guide review dev_sakura_moving 1
-   pnpm guide approve dev_sakura_moving 1 --by あなたの名前
-   ```
-
-4. 画面の「状況を更新する」を押すと「利用できます」になり、依頼文とガイドURLが出ます。
-5. ガイドURLを開いて「開発用プレビューで試す」から会話し、窓口メモまで進めます。
+人の承認を必要にする場合は `AUTO_PUBLISH=0` で起動し、`pnpm guide approve dev_sakura_moving 1 --by あなたの名前` で承認します。
 
 DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PATH` で変更可）。Node.js 24 では `node:sqlite` の ExperimentalWarning が表示されます（[D-08](docs/decisions.md#d-08dbドライバー)）。
 
@@ -74,6 +75,7 @@ DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PAT
 | `ALLOWLIST_PATH` | 許可URLの設定（既定は開発用 `apps/server/config/allowed-sources.dev.json`） |
 | `DEV_PREVIEW` | `1` で開発用プレビューを有効化（本番では起動を拒否） |
 | `ALLOW_FICTIONAL_GUIDES` | 架空ガイドの公開を許すか（開発時の既定は許可、本番では起動を拒否） |
+| `AUTO_PUBLISH` | 検査に通ったガイドを人の承認なしで公開するか（既定は公開。`0` で人の承認が必要。D-11） |
 | `WEB_DIST` | ビルド済み Web を同じサーバーから配信する場合のパス |
 
 ## 構成
@@ -94,6 +96,7 @@ DB は `apps/server/data/silver-guide.sqlite` に作られます（`DATABASE_PAT
 
 | 資料 | 内容 |
 | --- | --- |
+| [docs/handoff.md](docs/handoff.md) | **引継ぎ資料**：進捗・構成・サーバー・この後の実装 |
 | [docs/product-spec-v0.4.md](docs/product-spec-v0.4.md) | 製品仕様書 v0.4 原本（改訂案・チーム確認前） |
 | [docs/implementation-handoff.md](docs/implementation-handoff.md) | 実装引き継ぎ：決定事項、アーキテクチャ、Runtime・LINE・保存方針、実装順 |
 | [docs/acceptance-tests.md](docs/acceptance-tests.md) | 受け入れ基準 SG-01〜SG-18 |

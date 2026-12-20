@@ -8,3 +8,9 @@ export const TARGET_SCHEMA_VERSION: typeof SCHEMA_VERSION = SCHEMA_VERSION;
 
 export * from "./compiler.ts";
 export * from "./url.ts";
+export * from "./fetch.ts";
+export * from "./extract.ts";
+export * from "./provider.ts";
+export * from "./provider-openai.ts";
+export * from "./llm-prompt.ts";
+export * from "./llm-compiler.ts";

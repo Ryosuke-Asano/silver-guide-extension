@@ -5,15 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "node dist/index.js",
+    "start": "node --env-file-if-exists=../../.env dist/index.js",
     "typecheck": "tsc -p tsconfig.json",
     "build": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.js --packages=bundle",
-    "guide": "tsx src/cli/guide.ts"
+    "guide": "tsx src/cli/guide.ts",
+    "research": "tsx src/cli/research.ts",
+    "source": "tsx src/cli/source.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@silver-guide/compiler": "workspace:*",
     "@silver-guide/fixtures": "workspace:*",
+    "@silver-guide/gs": "workspace:*",
     "@silver-guide/runtime": "workspace:*",
     "@silver-guide/schema": "workspace:*",
     "hono": "4.13.23"

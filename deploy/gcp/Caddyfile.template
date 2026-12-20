@@ -1,0 +1,14 @@
+# Silver Guide：HTTPS を終端し、ローカルの Node サーバーへ渡す。
+# 証明書は Caddy が Let's Encrypt から自動で取得・更新する（ポート80・443を開けておくこと）。
+__DOMAIN__ {
+	encode gzip
+	reverse_proxy 127.0.0.1:8787
+	log {
+		# アクセスログに本文は出ない。URL のクエリ（評価用コード等）は残るため、保存期間を短くする。
+		output file /var/log/caddy/silver-guide.log {
+			roll_size 10MiB
+			roll_keep 3
+			roll_keep_for 168h
+		}
+	}
+}

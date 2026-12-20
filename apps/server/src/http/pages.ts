@@ -22,6 +22,10 @@ const STYLE = `
   .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px 12px; margin-top: 16px; }
   .button { display: inline-block; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; padding: 14px 22px; border-radius: 10px; font-size: 1.1rem; }
   .pending { color: var(--muted); }
+  .start-text { font-size: 1.2rem; font-weight: 700; background: #f4f4f0; border-radius: 8px; padding: 10px 14px; }
+  .copy { font: inherit; padding: 10px 16px; border-radius: 10px; border: 2px solid #1f5fbf; background: #fff; color: #1f5fbf; font-weight: 700; }
+  .pc-only { display: none; }
+  @media (hover: hover) and (pointer: fine) { .pc-only { display: block; } }
   a { color: #0b57d0; word-break: break-all; }
 `;
 
@@ -45,11 +49,54 @@ ${body}
 </html>`;
 }
 
+/** 本人がBotへ送る開始用の文（D-09 #1）。 */
+export const startText = (code: string, evalToken: string | null) =>
+  evalToken ? `開始コード：${code}\n評価：${evalToken}` : `開始コード：${code}`;
+
+/** LINE のトーク入力欄に開始用の文を入れた状態で開くURL（送信は本人が行う）。 */
+export const oaMessageUrl = (basicId: string, text: string) =>
+  `https://line.me/R/oaMessage/${encodeURIComponent(basicId)}/?${encodeURIComponent(text)}`;
+
+const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+function lineStart(code: string, basicId: string, evalToken: string | null): string {
+  const text = startText(code, evalToken);
+  const url = oaMessageUrl(basicId, text);
+  return `
+<p><a class="button" id="line-start" href="${escapeHtml(url)}">LINEで始める</a></p>
+<p class="pending">ボタンを押すと、Silver Guide のトークが開き、開始用の文が入ります。そのまま送信してください。</p>
+<p class="pending" id="auto-note" hidden>LINE が自動で開かない場合は、上のボタンを押してください。</p>
+<div class="pc-only">
+<p>パソコンで開いている場合は、スマートフォンの LINE で公式アカウント（${escapeHtml(basicId)}）を友だち追加し、次の文を送ってください。</p>
+<p class="start-text" id="start-text">${escapeHtml(text).replace(/\n/g, "<br>")}</p>
+<p><button type="button" class="copy" id="copy-start">文をコピー</button></p>
+</div>
+<script>
+(function () {
+  var url = ${scriptJson(url)};
+  var text = ${scriptJson(text)};
+  var copy = document.getElementById("copy-start");
+  if (copy) copy.addEventListener("click", function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { copy.textContent = "コピーしました"; });
+  });
+  // スマートフォンでは一度だけ自動で LINE を開く（D-02）。戻ってきたときは繰り返さない。
+  if (!/iPhone|iPad|Android/i.test(navigator.userAgent)) return;
+  var key = "sg-auto-" + ${scriptJson(code)};
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch (e) {}
+  document.getElementById("auto-note").hidden = false;
+  setTimeout(function () { location.href = url; }, 800);
+})();
+</script>`;
+}
+
 /**
  * 家族から届くガイドページ。手続きを識別するだけで、回答や進捗は扱わない。
- * 開いただけでは開始（L0）にしない。LINE への移動（D-02）は段階3で加える。
+ * 開いただけでは開始（L0）にしない。スマートフォンでは開始用の文を入れた LINE へ移る（D-02）。
  */
-export function guidePage(g: GuideSummary, options: { devPreview: boolean }): string {
+export function guidePage(
+  g: GuideSummary,
+  options: { devPreview: boolean; lineBotBasicId?: string | null; evalToken?: string | null },
+): string {
   return layout(
     g.plainTitle,
     `
@@ -77,7 +124,7 @@ ${escapeHtml(formatDate(g.source.checkedOn))}に確認</p>
 
 <div class="card">
 <h2>始めるには</h2>
-<p class="pending">LINE で始める機能は準備中です。</p>
+${options.lineBotBasicId ? lineStart(g.code, options.lineBotBasicId, options.evalToken ?? null) : `<p class="pending">LINE で始める機能は準備中です。</p>`}
 ${
   options.devPreview
     ? `<p><a class="button" href="/dev/preview?code=${encodeURIComponent(g.code)}">開発用プレビューで試す</a></p>

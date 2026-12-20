@@ -7,7 +7,7 @@
       "request": "launch",
       "preLaunchTask": "web: ビルド",
       "cwd": "${workspaceFolder}/apps/server",
-      "runtimeArgs": ["--import", "tsx"],
+      "runtimeArgs": ["--env-file-if-exists=${workspaceFolder}/.env", "--import", "tsx"],
       "program": "${workspaceFolder}/apps/server/src/index.ts",
       "env": {
         "PORT": "8787",

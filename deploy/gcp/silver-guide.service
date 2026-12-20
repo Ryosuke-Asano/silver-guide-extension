@@ -1,0 +1,29 @@
+[Unit]
+Description=Silver Guide server (Hono on Node.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=silverguide
+Group=silverguide
+WorkingDirectory=/opt/silver-guide
+EnvironmentFile=/etc/silver-guide/env
+ExecStart=/usr/local/bin/node apps/server/dist/index.js
+Restart=always
+RestartSec=3
+
+# 権限を絞る：書き込めるのはデータディレクトリだけ
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/silver-guide
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
