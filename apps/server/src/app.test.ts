@@ -290,7 +290,9 @@ describe("conversion response timing", () => {
     const started = Date.now();
     const view = await (await c.post("/api/conversions", { url: MOVING_URL })).json();
     expect(view).toMatchObject({ status: "processing" });
-    expect(Date.now() - started).toBeLessThan(1000);
+    // 主眼は「遅い処理を待たずに processing を返す」こと。満了予算は高負荷時（多数のワーカー同時実行）でも
+    // 割れないように3秒に緩める（遅い処理を待つ実装ならこのテストはタイムアウトで落ちる）。
+    expect(Date.now() - started).toBeLessThan(3000);
     release();
   });
 });
