@@ -5,6 +5,7 @@ import { transaction } from "../db/database.ts";
 import type { ConversionRow, Store } from "../db/store.ts";
 import type { Allowlist } from "../sources/allowlist.ts";
 import { approve } from "./approval.ts";
+import { gsGateAllows } from "./gs-gate.ts";
 import { toSummary, type GuideSummary } from "./guides.ts";
 
 /** 自動公開のときに承認者として記録する名前（D-11）。 */
@@ -34,6 +35,12 @@ export interface ConversionDeps {
    * allowFictional が false（本番）なら、架空ガイドは公開しない。
    */
   autoPublish?: { allowFictional: boolean; newCode?: () => string };
+  /**
+   * GS（正解データ）のディレクトリ（D-13）。設定時、このソースに GS が在れば
+   * 自動公開の前に照合し、受け入れ基準を満たさない候補は candidate のまま止める。
+   * 承認 CLI からの公開には適用しない（人の判断は上書きできる）。
+   */
+  gsPath?: string;
 }
 
 export const hashOwnerToken = (token: string): string => createHash("sha256").update(token).digest("hex");
@@ -133,10 +140,22 @@ export class ConversionService {
     await this.tryAutoPublish(guide.guideId, version);
   }
 
-  /** 自動公開が有効なら、検査（error 0件）と内容ハッシュを確かめて公開する。通らなければ候補のまま残す。 */
+  /** 自動公開が有効なら、GS ゲート（D-13）と検査（error 0件）・内容ハッシュを確かめて公開する。通らなければ候補のまま残す。 */
   private async tryAutoPublish(guideId: string, version: number): Promise<void> {
     const auto = this.deps.autoPublish;
     if (!auto) return;
+    const { store, now, gsPath } = this.deps;
+    if (gsPath) {
+      const row = store.getVersion(guideId, version);
+      if (row) {
+        const gate = gsGateAllows(row.definition, gsPath, store.snapshots(guideId, version));
+        if (!gate.allowed) {
+          store.audit("gs_gate_blocked", now(), { guideId, guideVersion: version });
+          console.error(`[gs-gate] blocked ${guideId} v${version}: ${gate.blockedReason ?? "gate"}`);
+          return; // 候補のまま。承認 CLI なら人は公開できる
+        }
+      }
+    }
     await approve(
       {
         store: this.deps.store,
@@ -144,7 +163,7 @@ export class ConversionService {
         allowFictional: auto.allowFictional,
         ...(auto.newCode ? { newCode: auto.newCode } : {}),
       },
-      { guideId, version, by: AUTO_PUBLISHER, note: "自動の公開前検査に合格（D-11）" },
+      { guideId, version, by: AUTO_PUBLISHER, note: "自動の公開前検査に合格（D-11・D-13）" },
     );
   }
 

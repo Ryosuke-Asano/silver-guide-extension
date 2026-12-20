@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "./config.ts";
 
@@ -7,6 +8,9 @@ describe("loadConfig", () => {
     expect(c).toMatchObject({ production: false, port: 8787, appOrigin: "http://localhost:8787", devPreview: false, allowFictional: true });
     expect(c.allowlistPath.replace(/\\/g, "/")).toMatch(/apps\/server\/config\/allowed-sources\.dev\.json$/);
     expect(c.databasePath.replace(/\\/g, "/")).toMatch(/apps\/server\/data\/silver-guide\.sqlite$/);
+    // GSゲートはリポジトリ直下の docs/gs を見る（存在しない場所を指すとゲートが黙って無効になる）
+    expect(c.gsPath.replace(/\\/g, "/")).toMatch(/docs\/gs$/);
+    expect(existsSync(c.gsPath)).toBe(true);
   });
 
   it("refuses the development preview in production", () => {

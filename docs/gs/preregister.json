@@ -1,0 +1,113 @@
+{
+  "$comment": "GS下書き（エージェント作成）。フォーム型・横浜市立図書館 利用者仮登録。extraction.json から独立に転記。レビュー: ユーザー（2名独立・κは未実施）。",
+  "version": 1,
+  "sourceUrl": "https://opac.lib.city.yokohama.lg.jp/winj/opac/preregister.do",
+  "reviewers": [
+    "MiMo (draft)",
+    "ユーザー確定 2026-12-18"
+  ],
+  "createdOn": "2026-12-16",
+  "fields": [
+    {
+      "label": "当てはまる登録条件をチェックしてください。",
+      "required": false,
+      "input": "choice"
+    },
+    {
+      "label": "名前",
+      "required": true,
+      "input": "text",
+      "personal": true
+    },
+    {
+      "label": "名前カタカナ",
+      "required": true,
+      "input": "text",
+      "personal": true
+    },
+    {
+      "label": "生年月日（半角）",
+      "required": true,
+      "input": "date",
+      "personal": true
+    },
+    {
+      "label": "郵便番号（半角）",
+      "required": true,
+      "input": "text",
+      "personal": true
+    },
+    {
+      "label": "住所",
+      "required": true,
+      "input": "text",
+      "personal": true
+    },
+    {
+      "label": "電話番号（半角）",
+      "required": true,
+      "input": "text",
+      "personal": true
+    },
+    {
+      "label": "在勤・在学先名称",
+      "required": true,
+      "input": "text",
+      "personal": true,
+      "conditionOn": "当てはまる登録条件をチェックしてください。"
+    },
+    {
+      "label": "在勤・在学先郵便番号",
+      "required": true,
+      "input": "text",
+      "personal": true,
+      "conditionOn": "当てはまる登録条件をチェックしてください。"
+    },
+    {
+      "label": "在勤・在学先住所",
+      "required": true,
+      "input": "text",
+      "personal": true,
+      "conditionOn": "当てはまる登録条件をチェックしてください。"
+    },
+    {
+      "label": "在勤・在学先電話番号",
+      "required": true,
+      "input": "text",
+      "personal": true,
+      "conditionOn": "当てはまる登録条件をチェックしてください。"
+    },
+    {
+      "label": "予約受取館",
+      "required": false,
+      "input": "choice"
+    },
+    {
+      "label": "予約連絡方法",
+      "required": false,
+      "input": "choice"
+    },
+    {
+      "label": "E-mail（半角）",
+      "required": true,
+      "input": "text",
+      "personal": true,
+      "conditionOn": "予約連絡方法"
+    },
+    {
+      "label": "本人確認書類",
+      "required": true,
+      "input": "choice"
+    }
+  ],
+  "documents": [
+    "本人確認書類"
+  ],
+  "deadlines": [],
+  "fees": [],
+  "mustNotAsk": [
+    "パスワード",
+    "txt_word"
+  ],
+  "notes": "初回ゲート後のレビュー修正（2026-12-16）: ①登録条件ラジオを required:true に（分岐の根は答えるのが正しい。ページに必須印は無いがガイド運用上は必須）②生年月日を input:text → date に（3欄だが意味は日付、ガイドのdateが正しい）③RARURSTU を削除（抽出ラベルの取得漏れ疑い。可視ラベルを確認してから再転記する）。予約受取館の型（choice）は維持 — ガイドがtextにしているのはガイド側の型誤り。パスワード2項目は sensitive（D-10）。txt_word はサイト内検索欄。E-mail は予約連絡方法=メール選択時の条件付き必須。手数料・期限の記載は元ページになし。 **3回目修正**: 登録条件 required:true→false（ページに必須マークが無くページ忠実に。以前trueにしたのはガイド準拠だったがガイドもfalseを返したため）。 **確定**: ユーザーが2026-12-18にレビュー・承認（2名独立・κは当初の宣言どおり省略）。"
+}
