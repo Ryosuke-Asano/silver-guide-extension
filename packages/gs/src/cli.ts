@@ -4,14 +4,15 @@
  *   pnpm gs:check --gs <gs.json> --guide <guide.json>
  *   pnpm gs:check --gs <gs.json> --latest <sourceUrl> [--db <path>]
  *   pnpm gs:check --gs <a.json> --gs-b <b.json>          2名のGSの一致率（κ）
+ *   pnpm gs:report [--db <path>] [--gs-dir <dir>]        全GSの評価マトリクス（Markdown表）
  *
  * --latest は SQLite の guide_versions（status=published）から対象URLの最新版を読み、
  * source_snapshots があれば引用の実在（捏造）まで照合する。
  * 受け入れ基準（詳細版 F-02）: 項目90%以上・条件分岐100%・捏造0件・error 0件。
  * 終了コード: 0=合格 / 1=不合格 / 2=使い方の誤り（κ報告は常に0）
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import type { GuideDefinition } from "@silver-guide/schema";
@@ -20,6 +21,7 @@ import { compareGuideToGs, type GsCategoryCoverage, type GsReport } from "./comp
 import { compareGoldenStandards } from "./kappa.ts";
 
 const DEFAULT_DB = "apps/server/data/silver-guide.sqlite";
+const DEFAULT_GS_DIR = "docs/gs";
 
 function loadJson(path: string): unknown {
   return JSON.parse(readFileSync(resolve(path), "utf8"));
@@ -91,6 +93,47 @@ function printKappa(pathA: string, pathB: string): void {
   console.log("  不一致は協議して確定し、確定版を1つのGSに統合してください。");
 }
 
+/**
+ * 評価用のマトリクス（詳細版 §12.2 の「2ページ×4カテゴリ」）を Markdown 表で出す。
+ * 1枚のスライドに貼れる形にする。終了コード: 全ゲート合格で0、どこかで不合格/未公開で1。
+ */
+function runReport(gsDir: string, dbPath: string): number {
+  let files: string[];
+  try {
+    files = readdirSync(gsDir)
+      .filter((name) => name.endsWith(".json"))
+      .sort();
+  } catch {
+    console.error(`GSディレクトリが読めない: ${gsDir}`);
+    return 2;
+  }
+  if (files.length === 0) {
+    console.error(`GSが1件も無い: ${gsDir}`);
+    return 2;
+  }
+  const rows: string[] = [];
+  let allPassed = true;
+  for (const file of files) {
+    const gs = loadGs(join(gsDir, file));
+    try {
+      const { guide, snapshots } = loadLatestFromDb(dbPath, gs.sourceUrl);
+      const report = compareGuideToGs(guide, gs, { snapshots });
+      const s = report.summary;
+      if (!report.gate.passed) allPassed = false;
+      rows.push(
+        `| ${file} | ${pct(s.fields.coverage)}（${s.fields.matched}/${s.fields.gs}） | ${pct(s.conditions.coverage)} | ${pct(s.documents.coverage)} | ${pct(s.deadlines.coverage)} | ${pct(s.fees.coverage)} | ${s.fabrication} | ${s.guideFields} | ${report.gate.passed ? "合格" : "不合格"} |`,
+      );
+    } catch (error) {
+      allPassed = false;
+      rows.push(`| ${file} | - | - | - | - | - | - | - | 未公開（${(error as Error).message}） |`);
+    }
+  }
+  console.log("| ページ | 項目 | 条件分岐 | 必要書類 | 期限 | 手数料 | 捏造 | ガイド項目数 | ゲート |");
+  console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+  for (const row of rows) console.log(row);
+  return allPassed ? 0 : 1;
+}
+
 function main(argv: string[]): number {
   const { values } = parseArgs({
     args: argv,
@@ -100,6 +143,8 @@ function main(argv: string[]): number {
       guide: { type: "string" },
       latest: { type: "string" },
       db: { type: "string", default: DEFAULT_DB },
+      report: { type: "boolean" },
+      "gs-dir": { type: "string", default: DEFAULT_GS_DIR },
     },
   });
   const gsPath = values.gs;
@@ -108,6 +153,9 @@ function main(argv: string[]): number {
   const latestUrl = values.latest;
   const dbPath = values.db;
 
+  if (values.report) {
+    return runReport(values["gs-dir"], dbPath);
+  }
   if (gsPath && gsBPath && !guidePath && !latestUrl) {
     printKappa(gsPath, gsBPath);
     return 0;

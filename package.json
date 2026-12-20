@@ -19,7 +19,8 @@
     "start": "pnpm --filter @silver-guide/server start",
     "source": "pnpm --filter @silver-guide/server source",
     "mock:llm": "node scripts/mock-llm.mjs",
-    "gs:check": "node --experimental-transform-types packages/gs/src/cli.ts"
+    "gs:check": "node --experimental-transform-types packages/gs/src/cli.ts",
+    "gs:report": "node --experimental-transform-types packages/gs/src/cli.ts --report"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
